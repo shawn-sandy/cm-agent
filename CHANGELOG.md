@@ -59,8 +59,10 @@ Plugin versions and the marketplace catalog version move together — see
   small dependency-free tokenizer that follows the CSS Syntax spec (comments
   dropped, strings end at their quote or a newline, `url(` only as a whole
   word), and checks every URL in a `url()` or quoted string against the
-  allowlist. The validator self-test now has 35 cases. This fix was pushed to
-  the branch of #10 after that PR merged, so it missed the merge.
+  allowlist. Carriage returns and form feeds count as newlines, as they do in
+  CSS, so they cannot pair quotes differently from a browser. The validator
+  self-test now has 36 cases. These fixes were pushed to the branch of #10
+  after that PR merged, so they missed the merge.
 
 ## [0.6.0] — 2026-12-20
 
