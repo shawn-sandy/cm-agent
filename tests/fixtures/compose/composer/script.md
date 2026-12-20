@@ -31,7 +31,8 @@ agent should ask for. Answer with the value shown.
 
 - IDs: `b5` is removed at command 6 and never comes back. The blocks added
   afterwards are `b10`, `b11` and `b12`.
-- Command 1: the photo is copied to `media/` with a low-res copy in
+- Command 1: the photo (`../media/photo.jpg` in these fixtures) is copied to
+  `media/` beside `content.json` with a low-res copy in
   `media/preview/`, the preview shows it, and nothing is uploaded. The agent
   asks where it should go only when the author says publish.
 - Command 2: the agent asks for the link only. No caption, no size.

@@ -77,6 +77,12 @@ Plugin versions and the marketplace catalog version move together — see
 - Each component manifest has a per-target `support` entry.
   `validate-content.mjs` warns while composing when a block is not native on
   the target, with `cms-sync.json` `capabilities` taking precedence.
+- Hardening from the pre-merge review. Link targets, code spans, code fences
+  and frontmatter keys can no longer inject an MDX expression or `import`;
+  the preview never reads a file outside the content folder; a template's
+  CSS is checked in `url()`, `@import` and `image-set()`; block attributes
+  ending in a backslash stay valid JSON; and the importer keeps markup it
+  cannot hold as raw `html` and refuses frontmatter it cannot read in full.
 - `render-preview.mjs --template <dir>` renders the post in a
   `building-site-templates` template, and `--no-overlay` shows it without ID
   badges or insertion points. Component previews use the template class

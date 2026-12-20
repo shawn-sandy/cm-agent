@@ -106,8 +106,7 @@ document and checks the output. Validate after every edit and before every
 render.
 
 For the document's target it also prints a `WARN` line for each block whose
-component is not native there. A warning does not fail validation. See
-"Support" in `components.md`.
+component is not native there. A warning does not fail validation.
 
 ## Inline text
 

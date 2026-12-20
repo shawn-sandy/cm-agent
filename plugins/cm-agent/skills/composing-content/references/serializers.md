@@ -58,7 +58,7 @@ Things to know:
   example, needs a plugin on current WordPress, and until then shows the link.
 - Media must be uploaded first, in the publish step. The validator refuses
   `--target wordpress` while an image or audio `src` is still a local file.
-  See `media.md`. An image link that already works is written as it is.
+  An image link that already works is written as it is.
 - `mediaId` becomes the block's `id` and the `wp-image-<id>` class, which lets
   WordPress serve responsive sizes.
 
@@ -72,7 +72,7 @@ content block, separated by a blank line.
   whatever the collection's schema requires into `meta` before serializing;
   `publishing-content` checks required fields against `cms-publish.json`.
 - Images are Markdown images. A local `src` stays a relative path, so copy the
-  file beside the post or into the collection's assets folder (see `media.md`).
+  file beside the post or into the collection's assets folder.
 - Video and embed blocks are plain Markdown links by default.
 - Audio is an `<audio>` element. `html` blocks pass through unchanged, so
   imported JSX and tables survive.
@@ -132,7 +132,7 @@ A target is:
 
 1. A name in `TARGETS` in `scripts/content-model.mjs`.
 2. One template per component, named in `TEMPLATE_FILES` there
-   (`wordpress.html`, `astro.mdx`). The file extension sets the escaping.
+   (`wordpress.html`, `astro.mdx`). `wordpress.html` is escaped as HTML and `astro.mdx` as MDX.
 3. A wrapper in `scripts/serialize.mjs` that joins the rendered blocks and adds
    whatever surrounds them (frontmatter for Astro, nothing for WordPress).
 4. Checks in `scripts/validate-content.mjs`: what the target cannot take

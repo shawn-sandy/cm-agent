@@ -1,5 +1,5 @@
 [
-  { "command": 1, "ops": [{ "op": "insert", "type": "image", "where": "above", "anchor": "b3", "fields": { "src": "../media/photo.jpg", "alt": "Raised beds at sunrise" } }] },
+  { "command": 1, "ops": [{ "op": "insert", "type": "image", "where": "above", "anchor": "b3", "fields": { "src": "media/photo.jpg", "alt": "Raised beds at sunrise" } }] },
   { "command": 2, "ops": [{ "op": "insert", "type": "embed", "where": "below", "anchor": "b1", "fields": { "url": "https://www.instagram.com/p/CxAmPlE123/" } }] },
   { "command": 3, "ops": [{ "op": "retype", "id": "b4", "type": "quote", "fields": { "text": "A garden is a slow conversation.", "style": "pull" } }] },
   { "command": 4, "ops": [{ "op": "move", "id": "b6", "where": "end" }] },

@@ -13,7 +13,7 @@
 // the building-site-templates skill). --no-overlay drops the ID badges, insertion
 // points and change marks, so the page reads as a visitor will see it.
 // The page loads nothing from the network, except web fonts a template names on
-// an allowed font host. An image with a low-res copy in a `preview/` folder beside
+// an allowed font host and an image given as a link that has no preview copy. An image with a low-res copy in a `preview/` folder beside
 // it (media/photo.jpg -> media/preview/photo.jpg) is shown from that copy; a remote
 // image uses media/preview/<its file name> beside content.json when that exists.
 // Without -o the page goes to stdout. Exit 1 = the document could not be rendered.
@@ -21,9 +21,9 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { basename, dirname, extname, join, resolve } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import {
-  escapeHtml, isRemote, loadComponents, loadDoc, renderTemplate, templateData,
+  flagValue, escapeHtml, isRemote, loadComponents, loadDoc, renderTemplate, templateData,
 } from './content-model.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -58,6 +58,13 @@ export function inlineMedia(baseDir) {
     }
     const path = resolve(baseDir, value);
     if (!MIME[extname(path).toLowerCase()]) return MISSING;
+    // A path that leaves the content folder (a published "../../assets/x.jpg") is never read:
+    // only a preview copy saved under the folder's own media/ can stand in for it.
+    const inside = relative(resolve(baseDir), path);
+    if (inside.startsWith('..') || isAbsolute(inside)) {
+      const saved = previewCopy(join(baseDir, 'media'), path);
+      return saved ? dataUrl(saved) : MISSING;
+    }
     const copy = previewCopy(dirname(path), path);
     if (copy) return dataUrl(copy);
     return existsSync(path) ? dataUrl(path) : MISSING;
@@ -96,8 +103,21 @@ export function useTemplate(files) {
   const css = `${files['tokens.css']}\n${files['components.css']}`;
   // ponytail: no CSS parser here. Anything that could hide a URL or end the <style> is refused outright.
   if (/[<\\]/.test(css)) throw new Error('The template\'s CSS contains "<" or a backslash. Run validate-template.mjs on it.');
+  const refuse = (url) => { throw new Error(`The template's CSS points at ${url}, which is not an allowed font host.`); };
+  // A URL must be a path inside the template, an inline font or image, or an allowed font host.
+  // Browsers drop tabs and newlines inside a URL and read "http:host" as "http://host", so whitespace goes first.
+  const checkUrl = (raw) => {
+    const url = raw.replace(/\s/g, '');
+    const local = !/^[a-z][a-z0-9+.-]*:/i.test(url) && !url.startsWith('//');
+    if (!local && !/^data:(?:font|image)\//i.test(url) && !isFontUrl(url)) refuse(url);
+  };
+  for (const m of css.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))/gi)) checkUrl(m[1] ?? m[2] ?? m[3]);
+  // @import and image-set() also take a bare string as a URL: check every string up to the end of the declaration.
+  for (const [decl] of css.matchAll(/(?:@import|image-set\s*\()[^;}]*/gi)) {
+    for (const m of decl.matchAll(/"([^"]*)"|'([^']*)'/g)) checkUrl(m[1] ?? m[2]);
+  }
   for (const [url] of css.replace(/data:[^\s"')]+/gi, '').matchAll(/(?:[a-z][a-z0-9+.-]*:)?\/\/[^\s"'()]+/gi)) {
-    if (!isFontUrl(url)) throw new Error(`The template's CSS points at ${url}, which is not an allowed font host.`);
+    if (!isFontUrl(url)) refuse(url);
   }
   let fonts = [];
   try { fonts = JSON.parse(files['template.json'] || '{}').fonts || []; } catch { throw new Error('The template\'s template.json is not JSON.'); }
@@ -279,6 +299,12 @@ function selfTest() {
   };
   refused('a template that loads from another host is refused', { 'components.css': '.cm-image { background: url(https://tracker.example.com/p.gif); }' }, 'not an allowed font host');
   refused('a template with a protocol-relative URL is refused', { 'tokens.css': '@import "//evil.example/x.css";' }, 'not an allowed font host');
+  refused('a one-slash URL is refused', { 'components.css': '.a { background: url(http:evil.example/p.gif); }' }, 'not an allowed font host');
+  refused('a URL split by a tab is refused', { 'components.css': '.a { background: url("ht\ttp:evil.example/p.gif"); }' }, 'not an allowed font host');
+  refused('@import of another host is refused', { 'tokens.css': '@import "http:evil.example/a.css";' }, 'not an allowed font host');
+  refused('image-set from another host is refused', { 'components.css': '.a { background: image-set("https:evil.example/p.png" 1x); }' }, 'not an allowed font host');
+  refused('a data: stylesheet is refused', { 'components.css': '.a { background: url("data:text/css,x"); }' }, 'not an allowed font host');
+  check('a relative url() and an inline image pass', (() => { try { useTemplate({ ...files, 'components.css': '.a { background: url(img/bg.png), url("data:image/png;base64,AAAA"); }' }); return true; } catch { return false; } })());
   refused('a template with markup in its CSS is refused', { 'components.css': '</style><script>x</script>' }, 'contains "<"');
   refused('a template with a CSS escape is refused', { 'components.css': '.a { background: u\\72l(x); }' }, 'backslash');
   refused('a shell with page chrome is refused', { 'shell.html': '<div class="cm-content"><nav></nav><!-- cm:blocks --></div>' }, 'one bare .cm-content container');
@@ -293,6 +319,10 @@ function selfTest() {
     const small = `data:image/webp;base64,${Buffer.from('SMALL').toString('base64')}`;
     check('a local image is shown from its preview copy', media('media/photo.jpg') === small, media('media/photo.jpg'));
     check('a remote image is shown from its preview copy', media('https://cdn.example.com/img/photo.jpg?w=2000') === small);
+    writeFileSync(join(tmp, '..', 'cm-preview-outside.png'), 'SECRET');
+    check('a file outside the content folder is never read', media('../cm-preview-outside.png') === MISSING && media(join(tmp, '..', 'cm-preview-outside.png')) === MISSING, media('../cm-preview-outside.png'));
+    rmSync(join(tmp, '..', 'cm-preview-outside.png'), { force: true });
+    check('a published path outside the folder still shows its preview copy', media('../../assets/blog/photo.jpg') === small);
     check('a local image with no copy is inlined whole', media('media/plain.png') === `data:image/png;base64,${Buffer.from('ONLY').toString('base64')}`);
     check('a remote image with no copy keeps its URL', media('https://cdn.example.com/img/other.jpg') === 'https://cdn.example.com/img/other.jpg');
   } finally {
@@ -313,7 +343,7 @@ function selfTest() {
 
 function main(argv) {
   if (argv[0] === '--self-test') return selfTest();
-  const flag = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
+  const flag = (name) => flagValue(argv, name);
   const path = argv[0];
   if (!path || path.startsWith('-')) {
     console.error('Usage: render-preview.mjs <content.json> [-o preview.html] [--highlight <ids>] [--diff <previous.json>] [--template <dir>] [--no-overlay] [--components <dir>] | --self-test');

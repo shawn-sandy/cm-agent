@@ -64,6 +64,7 @@ assets/components/image/
 | `fields[].ask` | The question to put to the author when the field is missing. **Ask only for fields that have an `ask` and are still empty.** A field with no `ask` is set only when the author mentions it. |
 | `fields[].default` | Used by templates when the field is absent. |
 | `fields[].values` | The allowed values of an `enum`. |
+| `fields[].pattern` | For a `string`: a regular expression the value must match, such as the code block's `language`. |
 | `fields[].hosts` | For a `url`: an object of allowed host to provider slug, such as `{ "youtu.be": "youtube" }`. Hosts are matched without `www.`. |
 | `fields[].fields` | For `items`: the fields of each item. |
 | `siteComponents` | Optional. `{ "package": "astro-embed", "imports": { "youtube": "YouTube" } }` maps a provider to a component from a package the Astro site may have. |
@@ -102,7 +103,7 @@ A component with no entry for a target is treated as `native`.
 | `number`, `boolean` | As named. |
 | `enum` | One of `values`. |
 | `url` | An `http` or `https` link, limited to `hosts` when given. |
-| `media` | A local file path (relative to `content.json`) or a media URL. No spaces or parentheses. |
+| `media` | A local file path (relative to `content.json`) or a media URL. No spaces, brackets, braces, quotes or backticks. |
 | `list` | An array of `inline` strings. |
 | `items` | An array of objects, each with the nested `fields`. |
 
@@ -112,12 +113,14 @@ Each template is a small Mustache subset with no other logic.
 
 | Tag | Does |
 | --- | --- |
-| `{{field}}` | The value, escaped for the file's target: HTML in `.html`, MDX in `.mdx`. |
+| `{{field}}` | The value, escaped for the template: HTML in `preview.html` and `wordpress.html`, MDX in `astro.mdx`. |
 | `{{{field}}}` | The value as it is. Use it for `inline` fields in HTML templates (they arrive already made safe) and for URLs in Markdown link targets. |
 | `{{#field}}…{{/field}}` | Renders when the field has a value. For a `list` or `items` field it repeats once per item; inside, `{{.}}` is the item, or use the item's own field names. |
 | `{{^field}}…{{/field}}` | Renders when the field is empty or false. |
 | `{{json field}}` | The value as JSON, safe inside a WordPress block comment or a JSX expression. |
 | `{{md field}}` | An `inline` field converted to Markdown. |
+| `{{link field}}` | A URL or path made safe as a Markdown link target. Use it, never `{{{field}}}`, inside `](…)`. |
+| `{{fence field}}` | A run of backticks longer than any in the field, to open and close a code fence around it. |
 
 A section tag alone on its line leaves no blank line behind. Templates also see
 some derived values:
@@ -128,7 +131,8 @@ some derived values:
 
 Rules for each target:
 
-- **`preview.html`** must load nothing: no remote `src` or `href`, no scripts.
+- **`preview.html`** must load nothing itself: no remote `src` or `href` written
+  into the template, no scripts.
   Show embeds and videos as a placeholder card with the link as text. Put the
   component's class from the site template contract on its outer element
   (`cm-image` on the image's `figure`, `cm-quote` on the `blockquote`), so a

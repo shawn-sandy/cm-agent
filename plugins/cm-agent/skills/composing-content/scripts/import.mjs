@@ -14,7 +14,7 @@
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { decodeEntities, escapeHtml, hostOf, loadComponents } from './content-model.mjs';
+import { flagValue, decodeEntities, escapeHtml, hostOf, loadComponents } from './content-model.mjs';
 import { serialize } from './serialize.mjs';
 
 const hostsOf = (components, name) => components.byName[name]?.fields.find((f) => f.name === 'url')?.hosts || {};
@@ -50,6 +50,10 @@ export function mdToInline(source) {
 function frontmatterValue(raw) {
   const text = raw.trim();
   try { return JSON.parse(text); } catch { /* not JSON: keep the YAML scalar as text */ }
+  // An inline list of plain scalars: [a, "b c"]. Anything nested inside it is refused below.
+  const list = /^\[(.*)\]$/.exec(text);
+  if (list && !/[[\]{}]/.test(list[1])) return list[1].split(',').map((item) => frontmatterValue(item)).filter((item) => item !== '');
+  if (/^[>|[{&*!]/.test(text)) throw new Error(`The frontmatter value ${JSON.stringify(text)} cannot be read without losing part of it. Rewrite it as plain "key: value" lines, or import the post without it.`);
   return text.replace(/^'(.*)'$/, '$1');
 }
 
@@ -74,6 +78,9 @@ export function importMarkdown(source, components = loadComponents()) {
       else if (pair) {
         listKey = pair[2] === '' ? pair[1] : null;
         meta[pair[1]] = pair[2] === '' ? [] : frontmatterValue(pair[2]);
+      } else if (line.trim() && !/^\s*#/.test(line)) {
+        // Nested maps and continued values: refuse rather than drop them.
+        throw new Error(`The frontmatter line ${JSON.stringify(line)} cannot be read without losing part of it. Rewrite it as plain "key: value" lines, or import the post without it.`);
       }
     }
     if (typeof meta.title === 'string') { title = meta.title; delete meta.title; }
@@ -88,7 +95,7 @@ export function importMarkdown(source, components = loadComponents()) {
     const line = lines[i];
     if (!line.trim()) { i++; continue; }
     // Everything up to the next blank line is one chunk, except code fences, which run to their close.
-    const fence = /^(`{3,}|~{3,})\s*([\w+-]*)\s*$/.exec(line);
+    const fence = /^(`{3,}|~{3,})\s*([\w+#.-]*)[^`]*$/.exec(line);
     if (fence) {
       let end = i + 1;
       while (end < lines.length && !new RegExp(`^${fence[1][0]}{${fence[1].length},}\\s*$`).test(lines[end])) end++;
@@ -98,9 +105,17 @@ export function importMarkdown(source, components = loadComponents()) {
       continue;
     }
     let end = i;
-    while (end < lines.length && lines[end].trim()) end++;
+    // A bullet or "1." line ends a paragraph even with no blank line before it.
+    const startsList = (l) => /^([-*+]|1[.)])\s+\S/.test(l);
+    while (end < lines.length && lines[end].trim() && !(end > i && startsList(lines[end]) && !LIST_LINE.test(lines[i]) && !/^[>|<]/.test(lines[i]))) end++;
     let chunk = lines.slice(i, end);
     i = end;
+
+    // Setext headings: text underlined with === (level 1) or --- (level 2).
+    const underline = chunk.length > 1 && /^(=+|-+)\s*$/.exec(chunk[chunk.length - 1]);
+    if (underline && !chunk.slice(0, -1).some((l) => /^([>|<#]|[-*+]\s|\d+[.)]\s)/.test(l))) {
+      chunk = [`${underline[1][0] === '=' ? '#' : '##'} ${chunk.slice(0, -1).map((l) => l.trim()).join(' ')}`];
+    }
 
     const heading = chunk.length === 1 && /^(#{1,6})\s+(.*?)\s*#*$/.exec(chunk[0]);
     if (heading) {
@@ -126,7 +141,8 @@ export function importMarkdown(source, components = loadComponents()) {
       // HTML, JSX, tables, expressions and nested lists: kept exactly as written.
       raw(chunk);
     } else {
-      const joined = chunk.join(' ');
+      // Two trailing spaces or a trailing backslash is a hard line break.
+      const joined = chunk.map((l, n) => (n < chunk.length - 1 && /( {2,}|\\)$/.test(l) ? `${l.replace(/( {2,}|\\)$/, '')}<br>` : `${l} `)).join('').trim();
       const link = /^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/.exec(joined);
       const host = link && mdToInlineText(link[1]) === link[2] ? hostOf(link[2]) : null;
       if (host && Object.hasOwn(videoHosts, host)) blocks.push({ type: 'video', fields: { url: link[2] } });
@@ -171,6 +187,8 @@ export function parseBlocks(source) {
   return out;
 }
 
+// True when HTML holds nothing an inline field would have to escape or drop.
+const inlineOnly = (html) => !/</.test(html.replace(/<\/?(?:strong|em|code)>|<br\s*\/?>|<a href="[^"]*">|<\/a>/g, ''));
 const only = (attrs, keys) => attrs !== null && Object.keys(attrs).every((k) => keys.includes(k));
 const attr = (tag, name) => { const m = new RegExp(`\\s${name}="([^"]*)"`).exec(tag); return m ? decodeEntities(m[1]) : null; };
 const caption = (inner) => /<figcaption[^>]*>([\s\S]*?)<\/figcaption>/.exec(inner)?.[1];
@@ -194,17 +212,17 @@ function fromBlock(block, components) {
   switch (name) {
     case 'paragraph': {
       const m = /^\s*<p>([\s\S]*)<\/p>\s*$/.exec(inner);
-      return m && only(attrs, []) ? { type: 'paragraph', fields: { text: m[1] } } : null;
+      return m && only(attrs, []) && inlineOnly(m[1]) ? { type: 'paragraph', fields: { text: m[1] } } : null;
     }
     case 'heading': {
       const m = /^\s*<h([2-4])(?: class="wp-block-heading")?>([\s\S]*)<\/h\1>\s*$/.exec(inner);
-      return m && only(attrs, ['level']) ? { type: 'heading', fields: { text: m[2], level: Number(m[1]) } } : null;
+      return m && only(attrs, ['level']) && inlineOnly(m[2]) ? { type: 'heading', fields: { text: m[2], level: Number(m[1]) } } : null;
     }
     case 'list': {
       const items = parseBlocks(inner.replace(/^\s*<[ou]l[^>]*>|<\/[ou]l>\s*$/g, ''));
       if (!only(attrs, ['ordered']) || !items.length || items.some((b) => b.name !== 'list-item' || /<!--\s+wp:/.test(b.inner))) return null;
       const texts = items.map((b) => /^\s*<li>([\s\S]*)<\/li>\s*$/.exec(b.inner)?.[1]);
-      if (texts.some((t) => t === undefined)) return null;
+      if (texts.some((t) => t === undefined || !inlineOnly(t))) return null;
       return { type: 'list', fields: { items: texts, ...(attrs.ordered ? { ordered: true } : {}) } };
     }
     case 'quote': {
@@ -312,6 +330,15 @@ function selfTest() {
   check('markdown: IDs run b1..bN and nextId follows', fromMd.blocks.every((b, i) => b.id === `b${i + 1}`) && fromMd.nextId === fromMd.blocks.length + 1);
   const backToMd = serialize(fromMd, 'astro', { components });
   check('markdown: import then serialize round-trips', squash(backToMd) === squash(md), `expected ${JSON.stringify(squash(md))}\n  got      ${JSON.stringify(squash(backToMd))}`);
+  const info = importMarkdown('```js title="a.js"\nconst a = 1;\n\nconst b = 2;\n```', components).blocks;
+  check('markdown: a fence with extra info is still code', info.length === 1 && info[0].type === 'code' && info[0].fields.language === 'js' && info[0].fields.code === 'const a = 1;\n\nconst b = 2;', JSON.stringify(info));
+  check('markdown: an inline yaml list is read', JSON.stringify(importMarkdown('---\ntitle: T\ntags: [a, "b c"]\n---\nx', components).meta) === '{"tags":["a","b c"]}');
+  const lossy = (fm) => { try { importMarkdown(`---\n${fm}\n---\nx`, components); return false; } catch (err) { return /frontmatter/.test(err.message); } };
+  check('markdown: frontmatter it cannot read is refused, not dropped', lossy('author:\n  name: Ann') && lossy('description: >\n  folded text') && lossy('a: |\n  b'));
+  const loose = importMarkdown('Intro text\n- one\n- two\n\nSetext Heading\n==============\n\nSub\n---\n\nline one  \nline two\\\nline three', components);
+  check('markdown: a list right after a paragraph, setext headings and hard breaks', types(loose) === 'paragraph,list,heading,paragraph' && loose.title === 'Setext Heading' && loose.blocks[2].fields.text === 'Sub' && loose.blocks[3].fields.text === 'line one<br>line two<br>line three', JSON.stringify(loose));
+  const styled = importWordPress('<!-- wp:paragraph -->\n<p>Hi <span style="color:red">red</span></p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>A <a href="https://e.com" target="_blank" rel="noopener">link</a></p>\n<!-- /wp:paragraph -->\n\n<!-- wp:heading -->\n<h2 class="wp-block-heading">A <mark>b</mark></h2>\n<!-- /wp:heading -->', { components });
+  check('wordpress: markup the inline field cannot hold stays raw', types(styled) === 'html,html,html', types(styled));
   check('markdown: a heading 1 becomes the title when there is none', importMarkdown('# Hello\n\nText', components).title === 'Hello');
   check('markdown: yaml lists and bare scalars are read', JSON.stringify(importMarkdown('---\ntitle: Plain\ntags:\n  - a\n  - b\ndraft: true\n---\nx', components).meta) === '{"tags":["a","b"],"draft":true}');
 
@@ -355,7 +382,7 @@ function selfTest() {
 
 function main(argv) {
   if (argv[0] === '--self-test') return selfTest();
-  const flag = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
+  const flag = (name) => flagValue(argv, name);
   const path = argv[0];
   if (!path || path.startsWith('-')) {
     console.error('Usage: import.mjs <post file> [--format markdown|wordpress] [--title "..."] [-o content.json] | --self-test');

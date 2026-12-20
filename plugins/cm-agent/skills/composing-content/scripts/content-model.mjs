@@ -123,6 +123,18 @@ export function applyEdits(doc, ops) {
   return { doc: next, changed: [...new Set(changed)].filter((id) => live.has(id)), removed };
 }
 
+/** A frontmatter key that needs no quoting. */
+export const META_KEY = /^[A-Za-z_][\w-]*$/;
+
+/** The value after a command-line flag. A flag with no value is an error, not a silent default. */
+export function flagValue(argv, name) {
+  const at = argv.indexOf(name);
+  if (at < 0) return undefined;
+  const value = argv[at + 1];
+  if (value === undefined || value.startsWith('-')) throw new Error(`${name} needs a value.`);
+  return value;
+}
+
 // --- text helpers --------------------------------------------------------------
 
 // Matches what the WordPress block serializer escapes, so saved markup compares equal.
@@ -137,6 +149,8 @@ export const escapeMdx = (s) =>
 // JSON that is safe inside a WordPress block comment.
 export const blockJson = (value) =>
   JSON.stringify(value)
+    // Backslashes first, so the quote rule below can only ever match an escaped quote.
+    .replace(/\\\\/g, '\\u005c')
     .replace(/--/g, '\\u002d\\u002d')
     .replace(/</g, '\\u003c')
     .replace(/>/g, '\\u003e')
@@ -148,7 +162,7 @@ export const decodeEntities = (s) =>
   s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => {
     if (e[0] !== '#') return Object.hasOwn(ENTITIES, e.toLowerCase()) ? ENTITIES[e.toLowerCase()] : m;
     const code = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
-    return String.fromCodePoint(code);
+    return code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : m;
   });
 
 export const INLINE_TAGS = ['a', 'strong', 'em', 'code', 'br'];
@@ -186,19 +200,36 @@ export function sanitizeInline(source, links = 'keep') {
     .join('');
 }
 
+/** A link target that cannot end its Markdown link or start an MDX expression. */
+export const mdUrl = (url) =>
+  String(url).replace(/[\s(){}<>`"\\]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
+
+/** A run of backticks longer than any in `code`: the delimiter that can safely wrap it. */
+export const backticks = (code, min = 1) =>
+  '`'.repeat(Math.max(min, ...(String(code).match(/`+/g) || []).map((run) => run.length + 1)));
+
 /** Inline HTML (as sanitizeInline returns it) to Markdown that is safe in MDX. */
 export function inlineToMd(source) {
   let href = null;
-  let inCode = false;
+  let code = null;
   return inlineTokens(source)
     .map((t) => {
-      if (t.text !== undefined) return inCode ? decodeEntities(t.text) : escapeMdx(decodeEntities(t.text));
+      if (code !== null && !(t.tag === 'code' && t.close)) { code += t.text !== undefined ? decodeEntities(t.text) : ''; return ''; }
+      if (t.text !== undefined) return escapeMdx(decodeEntities(t.text));
       if (t.tag === 'br') return '<br />';
       if (t.tag === 'strong') return '**';
       if (t.tag === 'em') return '*';
-      if (t.tag === 'code') { inCode = !t.close; return '`'; }
+      if (t.tag === 'code') {
+        if (!t.close) { code = ''; return ''; }
+        if (code === null) return '';
+        const mark = backticks(code);
+        const pad = /^`|`$/.test(code) ? ' ' : '';
+        const out = mark + pad + code.replace(/\n/g, ' ') + pad + mark;
+        code = null;
+        return out;
+      }
       if (!t.close) { href = t.href; return '['; }
-      const out = `](${href || ''})`;
+      const out = `](${mdUrl(href || '')})`;
       href = null;
       return out;
     })
@@ -216,9 +247,9 @@ export const hostOf = (url) => {
 export const isRemote = (value) => /^[a-z][a-z0-9+.-]*:/i.test(String(value));
 
 // --- template engine -----------------------------------------------------------
-// A small Mustache subset: {{x}} {{{x}}} {{#x}}…{{/x}} {{^x}}…{{/x}} {{json x}} {{md x}} and {{.}}.
+// A small Mustache subset: {{x}} {{{x}}} {{#x}}…{{/x}} {{^x}}…{{/x}} {{json x}} {{md x}} {{link x}} {{fence x}} and {{.}}.
 
-const TAG_RE = /\{\{\{\s*([\w.]+)\s*\}\}\}|\{\{\s*([#^/]?)\s*(?:(json|md)\s+)?([\w.]+)\s*\}\}/g;
+const TAG_RE = /\{\{\{\s*([\w.]+)\s*\}\}\}|\{\{\s*([#^/]?)\s*(?:(json|md|link|fence)\s+)?([\w.]+)\s*\}\}/g;
 
 function parseTemplate(source) {
   // A section tag alone on its line leaves no blank line behind, as in Mustache.
@@ -269,6 +300,8 @@ function renderNodes(nodes, stack, mode) {
     if (isEmpty(value) && value !== false) continue;
     if (node.helper === 'json') out += blockJson(value);
     else if (node.helper === 'md') out += inlineToMd(String(value));
+    else if (node.helper === 'link') out += mdUrl(value ?? '');
+    else if (node.helper === 'fence') out += backticks(value ?? '', 3);
     else if (node.raw) out += String(value);
     else out += mode === 'mdx' ? escapeMdx(value) : escapeHtml(value);
   }
@@ -427,6 +460,11 @@ function selfTest() {
   check('template: object items and parent lookup', () => expect(renderTemplate('{{#rows}}{{n}}{{sep}}{{/rows}}', { sep: ';', rows: [{ n: 1 }, { n: 2 }] }), '1;2;'));
   check('template: standalone section lines leave no gap', () => expect(renderTemplate('a\n{{#x}}\nb\n{{/x}}\nc', { x: 1 }), 'a\nb\nc'));
   check('template: json helper is comment-safe', () => expect(renderTemplate('{{json u}}', { u: 'a--b<"' }), '"a\\u002d\\u002db\\u003c\\u0022"'));
+  check('md: a link target cannot end the link or open an expression', () => expect(inlineToMd('<a href="https://e.com/x) {y} (">hi</a>'), '[hi](https://e.com/x%29%20%7By%7D%20%28)'));
+  check('md: code holding a backtick gets a longer delimiter', () => expect(inlineToMd('<code>a` {y} `b</code>'), '``a` {y} `b``'));
+  check('json: a trailing backslash survives', () => expect(JSON.parse(blockJson({ u: 'a\\' })).u + JSON.parse(blockJson({ u: 'q"\\' })).u, 'a\\q"\\'));
+  check('entities: an out-of-range code is left alone', () => expect(decodeEntities('x &#1114112; &#xD800; &#65;'), 'x &#1114112; &#xD800; A'));
+  check('template: fence helper outgrows the code', () => expect(renderTemplate('{{fence c}}|{{fence d}}', { c: 'a\n````\nb', d: 'x' }), '`````|```'));
   check('template: md helper', () => expect(renderTemplate('{{md t}}', { t: 'a <strong>b</strong> <a href="https://example.com/x_y">c*</a> <code>d_e</code>' }), 'a **b** [c\\*](https://example.com/x_y) `d_e`'));
   check('template: mdx mode escapes braces', () => expect(renderTemplate('{{t}}', { t: '{x} <y>' }, 'mdx'), '\\{x\\} \\<y\\>'));
   check('template: unclosed section is an error', () => throws(() => renderTemplate('{{#a}}x', {}), 'never closes'));
@@ -456,13 +494,14 @@ function main(argv) {
   const [command, path, ...rest] = argv;
   if (command === '--self-test') return selfTest();
   if (command === 'new' && path) {
-    const flag = (name) => (rest.includes(name) ? rest[rest.indexOf(name) + 1] : undefined);
-    const target = flag('--target') ?? null;
+    let target;
+    let title;
+    try { target = flagValue(rest, '--target') ?? null; title = flagValue(rest, '--title') ?? ''; } catch (err) { console.error(`ERROR ${err.message}`); return 1; }
     if (target !== null && !TARGETS.includes(target)) {
       console.error(`ERROR --target must be one of: ${TARGETS.join(', ')}.`);
       return 1;
     }
-    writeFileSync(path, JSON.stringify(createDoc({ title: flag('--title') ?? '', target }), null, 2) + '\n');
+    writeFileSync(path, JSON.stringify(createDoc({ title, target }), null, 2) + '\n');
     console.log(`OK    wrote ${path}`);
     return 0;
   }

@@ -208,7 +208,9 @@ node scripts/content-model.mjs apply content.json '{"op":"update","id":"b8","fie
 Tell the author the block ID and the media ID. For a gallery, update the whole
 `images` array with each item's `src` and `mediaId`.
 
-Keep the file in `media/` and its preview copy. The preview matches the copy
+Keep the file in `media/` and its preview copy. The preview never reads a file
+outside the folder that holds `content.json`, so a published path such as
+`../../assets/blog/photo.jpg` is shown from `media/preview/photo.jpg`. The preview matches the copy
 to the uploaded URL by file name, so it goes on showing the image inside an
 artifact. If WordPress renamed the upload (`photo-1.jpg`), rename the preview
 copy to match.

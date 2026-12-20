@@ -16,7 +16,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  ID_RE, TARGETS, hostOf, inlineTokens, isRemote, loadComponents, loadDoc,
+  flagValue, META_KEY, ID_RE, TARGETS, hostOf, inlineTokens, isRemote, loadComponents, loadDoc,
 } from './content-model.mjs';
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -37,6 +37,9 @@ function checkInline(value, path, errors) {
   if (open.length) errors.push(`${path}: <${open.pop()}> is never closed.`);
 }
 
+// Characters that would end a Markdown link target or open an MDX expression.
+const UNSAFE_IN_LINK = /[\s(){}<>`"\\]/;
+
 function checkFields(fields, values, path, errors) {
   if (!isObject(values)) { errors.push(`${path}: must be an object.`); return; }
   const known = new Set(fields.map((f) => f.name));
@@ -56,6 +59,8 @@ function checkFields(fields, values, path, errors) {
       case 'string':
       case 'text':
         if (typeof v !== 'string') errors.push(`${at}: must be text.`);
+        else if (f.type === 'string' && /[\r\n]/.test(v)) errors.push(`${at}: must be one line.`);
+        else if (f.pattern && !new RegExp(f.pattern).test(v)) errors.push(`${at}: is ${JSON.stringify(v)}, which does not fit the pattern ${f.pattern}.`);
         break;
       case 'inline':
         checkInline(v, at, errors);
@@ -72,13 +77,14 @@ function checkFields(fields, values, path, errors) {
       case 'url': {
         const host = typeof v === 'string' && /^https?:\/\//i.test(v) ? hostOf(v) : null;
         if (!host) errors.push(`${at}: must be an http or https URL.`);
+        else if (UNSAFE_IN_LINK.test(v)) errors.push(`${at}: must not contain spaces, brackets, braces, quotes or backticks. Percent-encode them.`);
         else if (f.hosts && !Object.hasOwn(f.hosts, host)) errors.push(`${at}: ${host} is not supported here. Use a link from: ${Object.keys(f.hosts).join(', ')}.`);
         break;
       }
       case 'media':
         if (typeof v !== 'string') errors.push(`${at}: must be a file path or a URL.`);
         else if (isRemote(v) && !/^https?:\/\//i.test(v)) errors.push(`${at}: a media URL must be http or https.`);
-        else if (/[\s()]/.test(v)) errors.push(`${at}: must not contain spaces or parentheses. Rename the file or encode the URL.`);
+        else if (UNSAFE_IN_LINK.test(v)) errors.push(`${at}: must not contain spaces, brackets, braces, quotes or backticks. Rename the file or encode the URL.`);
         break;
       case 'list':
         if (!Array.isArray(v)) errors.push(`${at}: must be a list.`);
@@ -105,6 +111,9 @@ export function validateContent(doc, components) {
   if (typeof doc.title !== 'string') errors.push('title: must be text.');
   if (doc.target !== null && !TARGETS.includes(doc.target)) errors.push(`target: must be null or one of: ${TARGETS.join(', ')}.`);
   if (doc.meta !== undefined && !isObject(doc.meta)) errors.push('meta: must be an object.');
+  else for (const key of Object.keys(doc.meta || {})) {
+    if (!META_KEY.test(key) || key === 'title') errors.push(`meta: the key ${JSON.stringify(key)} is not allowed. Use a plain name, and set the title on the document.`);
+  }
   if (!Array.isArray(doc.blocks)) return [...errors, 'blocks: must be a list.'];
 
   const seen = new Map();
@@ -176,8 +185,8 @@ export function checkOutput(output, target) {
     const body = fm ? output.slice(fm[0].length) : output;
     const fences = body.match(/^(`{3,}|~{3,})/gm) || [];
     if (fences.length % 2) errors.push('output: a code fence is never closed.');
-    const outsideCode = body.replace(/^(`{3,}|~{3,})[\s\S]*?^\1[^\n]*$/gm, '');
-    if (outsideCode.includes('<!--')) errors.push('output: contains an HTML comment, which MDX cannot parse. Use {/* … */} instead.');
+    const outsideCode = body.replace(/^(`{3,}|~{3,})[\s\S]*?^\1[^\n]*$/gm, '').replace(/(`+)[^\n]*?\1/g, '');
+    if (/(?<!\\)<!--/.test(outsideCode)) errors.push('output: contains an HTML comment, which MDX cannot parse. Use {/* … */} instead.');
   }
   return errors;
 }
@@ -202,7 +211,7 @@ function selfTest() {
       ] }] },
       video: { name: 'video', fields: [{ name: 'url', type: 'url', required: true, hosts: { 'youtube.com': 'youtube', 'youtu.be': 'youtube', 'vimeo.com': 'vimeo' } }] },
       list: { name: 'list', fields: [{ name: 'items', type: 'list', required: true }] },
-      code: { name: 'code', fields: [{ name: 'code', type: 'text', required: true }] },
+      code: { name: 'code', fields: [{ name: 'code', type: 'text', required: true }, { name: 'language', type: 'string', pattern: '^[\\w+#.-]+$' }] },
       html: { name: 'html', fields: [{ name: 'html', type: 'text', required: true }] },
     },
   };
@@ -251,6 +260,14 @@ function selfTest() {
   run('target: local image refused for WordPress', checkTarget(valid(), components, 'wordpress'), 'blocks[4].fields.src: is a local file');
   run('target: local gallery image refused for WordPress', checkTarget(valid(), components, 'wordpress'), 'blocks[5].fields.images[0].src: is a local file');
   run('target: local image fine for Astro', checkTarget(valid(), components, 'astro'), null);
+  check('a link that could end a Markdown link', (d) => { d.blocks[3].fields.url = 'https://youtu.be/x) {y} ('; }, 'blocks[3].fields.url: must not contain');
+  check('a media path with braces', (d) => { d.blocks[4].fields.src = 'a{b}.png'; }, 'blocks[4].fields.src: must not contain');
+  check('a one-line field with a line break', (d) => { d.blocks[2].fields.alt = 'Raised\nbeds'; }, 'blocks[2].fields.alt: must be one line');
+  check('a field that breaks its pattern', (d) => { d.blocks.push({ id: 'b6', type: 'code', fields: { code: 'x', language: 'js`' } }); }, 'blocks[6].fields.language:');
+  check('a field that fits its pattern', (d) => { d.blocks.push({ id: 'b6', type: 'code', fields: { code: 'x', language: 'c++' } }); }, null);
+  check('a meta key that is not a plain name', (d) => { d.meta = { 'a: b': 1 }; }, 'meta: the key');
+  check('a title inside meta', (d) => { d.meta = { title: 'Other' }; }, 'meta: the key');
+  run('output: an HTML comment in inline code passes', checkOutput('---\ntitle: "T"\n---\n\nWrite `<!-- note -->` and \\<!-- here.\n', 'astro'), null);
   run('output: balanced blocks pass', checkOutput('<!-- wp:paragraph -->\n<p>x</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:separator /-->', 'wordpress'), null);
   run('output: unclosed block', checkOutput('<!-- wp:paragraph -->\n<p>x</p>', 'wordpress'), 'output: wp:paragraph is never closed');
   run('output: bad attributes', checkOutput('<!-- wp:image {"id":} -->\n<!-- /wp:image -->', 'wordpress'), 'output: the wp:image comment has attributes that are not JSON');
@@ -311,7 +328,7 @@ export function readCapabilities(path) {
 
 async function main(argv) {
   if (argv[0] === '--self-test') return selfTest();
-  const flag = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
+  const flag = (name) => flagValue(argv, name);
   const path = argv[0];
   if (!path || path.startsWith('--')) {
     console.error('Usage: validate-content.mjs <content.json> [--target wordpress|astro] [--sync <cms-sync.json>] [--components <dir>] | --self-test');
@@ -339,6 +356,7 @@ async function main(argv) {
     console.error(`\n${path}: ${errors.length} error(s).`);
     return 1;
   }
+  if (flag('--sync') && !existsSync(flag('--sync'))) { console.error(`ERROR ${flag('--sync')}: no such file.`); return 1; }
   const syncPath = flag('--sync') || [join(dirname(resolve(path)), 'cms-sync.json'), 'cms-sync.json'].find((p) => existsSync(p));
   let warnings = [];
   try {

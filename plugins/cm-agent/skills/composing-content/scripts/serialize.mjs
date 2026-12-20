@@ -16,7 +16,7 @@
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { TARGETS, loadComponents, loadDoc, renderTemplate, templateData } from './content-model.mjs';
+import { META_KEY, TARGETS, flagValue, loadComponents, loadDoc, renderTemplate, templateData } from './content-model.mjs';
 
 /**
  * What an Astro project offers the serializer.
@@ -61,6 +61,9 @@ function astro(doc, components, site) {
     }
     return renderTemplate(component.templates.astro, data, 'mdx');
   });
+  // A key goes into the frontmatter as written, so it must be a plain name. The title has its own field.
+  const badKey = Object.keys(doc.meta || {}).find((key) => !META_KEY.test(key) || key === 'title');
+  if (badKey !== undefined) throw new Error(`meta: the key ${JSON.stringify(badKey)} cannot be written as frontmatter. Use a plain name, and set the title on the document.`);
   // JSON scalars, arrays and objects are all valid YAML, so every value is written as JSON.
   const frontmatter = Object.entries({ title: doc.title, ...doc.meta }).map(([key, value]) => `${key}: ${JSON.stringify(value)}`);
   const importLines = [...imports].map(([pkg, names]) => `import { ${[...names].sort().join(', ')} } from '${pkg}';`);
@@ -137,6 +140,13 @@ function selfTest() {
   mdx('video is a plain link by default', 'video', { url: 'https://vimeo.com/1_2' }, '[https://vimeo.com/1\\_2](https://vimeo.com/1_2)');
   mdx('button', 'button', { text: 'Go', url: 'https://example.com/go' }, '[Go](https://example.com/go)');
   mdx('code fence', 'code', { code: 'a < {b}', language: 'js' }, '```js\na < {b}\n```');
+  mdx('code holding a fence', 'code', { code: 'a\n```\nb' }, '````\na\n```\nb\n````');
+  for (const [name, meta] of [['a meta key that is not a plain name', { 'x: 1\n---\nimport e from "evil"\n': 1 }], ['a meta title', { title: 'Hijack' }]]) {
+    cases += 1;
+    let message = '';
+    try { serialize(doc([], { meta }), 'astro', { components }); } catch (err) { message = err.message; }
+    if (!/meta/.test(message)) failures.push(`astro: ${name} is refused: got ${JSON.stringify(message)}`);
+  }
   mdx('raw html passes through', 'html', { html: '<Chart data={x} />' }, '<Chart data={x} />');
   const site = { mdx: true, packages: ['astro-embed'], components: [] };
   mdx('video uses the site component when detected', 'video', { url: 'https://youtu.be/abc' },
@@ -166,7 +176,7 @@ function selfTest() {
 
 function main(argv) {
   if (argv[0] === '--self-test') return selfTest();
-  const flag = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
+  const flag = (name) => flagValue(argv, name);
   if (argv[0] === '--detect' && argv[1]) {
     console.log(JSON.stringify(detectSite(argv[1]), null, 2));
     return 0;

@@ -208,7 +208,7 @@ Keep `content.json`. It is how the post is edited again later.
   ID.
 - One preview per post, updated in place.
 - The preview loads nothing from the network, apart from web fonts a site
-  template names. Embeds and videos appear as placeholder cards; say so the
+  template names and an image given as a link with no preview copy. Embeds and videos appear as placeholder cards; say so the
   first time one is added.
 - The site template styles the preview only. Never put its CSS in the
   serialized output.

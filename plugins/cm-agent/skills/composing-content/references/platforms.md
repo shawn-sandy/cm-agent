@@ -17,8 +17,7 @@ Never leave a trail of copies.
 ## What the page needs from a host
 
 Nothing. It has no scripts and no links that load. Local images are inlined,
-from their low-res copies in `media/preview/` when those exist (see
-`media.md`). It works offline, inside a sandboxed frame, and when printed.
+from their low-res copies in `media/preview/` when those exist. It works offline, inside a sandboxed frame, and when printed.
 
 Two things can reach the network, and only these:
 
