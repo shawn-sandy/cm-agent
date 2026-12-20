@@ -1,0 +1,10 @@
+{{#ordered}}
+{{#items}}
+1. {{md .}}
+{{/items}}
+{{/ordered}}
+{{^ordered}}
+{{#items}}
+- {{md .}}
+{{/items}}
+{{/ordered}}

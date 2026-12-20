@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "title": "Spring garden notes",
+  "target": "wordpress",
+  "meta": {},
+  "nextId": 2,
+  "blocks": [
+    {
+      "id": "b1",
+      "type": "quote",
+      "fields": {
+        "text": "A garden is a slow conversation.",
+        "cite": "A neighbour",
+        "style": "pull"
+      }
+    }
+  ]
+}

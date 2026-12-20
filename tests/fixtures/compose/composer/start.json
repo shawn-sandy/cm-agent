@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "title": "Spring garden notes",
+  "target": "wordpress",
+  "meta": {},
+  "nextId": 8,
+  "blocks": [
+    { "id": "b1", "type": "paragraph", "fields": { "text": "The first warm week always arrives before the soil is ready. It is the hardest week of the year to do nothing." } },
+    { "id": "b2", "type": "heading", "fields": { "text": "Getting the beds ready", "level": 2 } },
+    { "id": "b3", "type": "paragraph", "fields": { "text": "Start with the beds. Clear the old mulch, test the soil, and fix any frame that moved over winter." } },
+    { "id": "b4", "type": "paragraph", "fields": { "text": "A garden is a slow conversation." } },
+    { "id": "b5", "type": "heading", "fields": { "text": "What to plant first", "level": 2 } },
+    { "id": "b6", "type": "list", "fields": { "items": ["Peas", "Spinach", "Radishes"] } },
+    { "id": "b7", "type": "paragraph", "fields": { "text": "Everything else can wait. Patience is most of the work." } }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "title": "Spring garden notes",
+  "target": "wordpress",
+  "meta": {},
+  "nextId": 2,
+  "blocks": [
+    {
+      "id": "b1",
+      "type": "audio",
+      "fields": {
+        "src": "https://example.com/media/birdsong.mp3",
+        "caption": "Morning in the garden",
+        "mediaId": 110
+      }
+    }
+  ]
+}

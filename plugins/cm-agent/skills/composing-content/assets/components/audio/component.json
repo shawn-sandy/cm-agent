@@ -1,0 +1,26 @@
+{
+  "name": "audio",
+  "label": "Audio",
+  "aliases": [
+    "podcast",
+    "sound",
+    "recording",
+    "mp3"
+  ],
+  "fields": [
+    {
+      "name": "src",
+      "type": "media",
+      "required": true,
+      "ask": "Which audio file? Attach it or give its URL."
+    },
+    {
+      "name": "caption",
+      "type": "inline"
+    },
+    {
+      "name": "mediaId",
+      "type": "number"
+    }
+  ]
+}

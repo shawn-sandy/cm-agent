@@ -1,0 +1,29 @@
+{
+  "name": "callout",
+  "label": "Callout",
+  "aliases": [
+    "note",
+    "tip",
+    "warning",
+    "aside",
+    "info box"
+  ],
+  "fields": [
+    {
+      "name": "text",
+      "type": "inline",
+      "required": true,
+      "ask": "What should the callout say?"
+    },
+    {
+      "name": "tone",
+      "type": "enum",
+      "values": [
+        "note",
+        "tip",
+        "warning"
+      ],
+      "default": "note"
+    }
+  ]
+}

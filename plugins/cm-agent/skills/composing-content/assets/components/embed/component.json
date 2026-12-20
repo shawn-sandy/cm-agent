@@ -1,0 +1,36 @@
+{
+  "name": "embed",
+  "label": "Embed",
+  "aliases": [
+    "ig post",
+    "instagram",
+    "instagram post",
+    "tweet",
+    "x post",
+    "tiktok",
+    "bluesky post",
+    "social post"
+  ],
+  "fields": [
+    {
+      "name": "url",
+      "type": "url",
+      "required": true,
+      "ask": "What is the link to the post?",
+      "hosts": {
+        "instagram.com": "instagram",
+        "x.com": "twitter",
+        "twitter.com": "twitter",
+        "tiktok.com": "tiktok",
+        "bsky.app": "bluesky"
+      }
+    }
+  ],
+  "siteComponents": {
+    "package": "astro-embed",
+    "imports": {
+      "twitter": "Tweet",
+      "bluesky": "BlueskyPost"
+    }
+  }
+}

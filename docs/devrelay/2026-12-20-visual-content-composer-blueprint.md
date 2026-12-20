@@ -1,5 +1,5 @@
 ---
-status: approved
+status: in-progress
 type: feature
 created: 2026-12-20
 ---
@@ -45,6 +45,12 @@ A blog author working in Claude or ChatGPT sees their post as a live visual prev
 - Media goes to the CMS's own library. The composer never hosts files itself.
 - Publishing stays with `publishing-content`. The composer hands it serialized fields and keeps every existing dry run and confirmation rule.
 - Build Team builds this from the approved blueprint: one part per lane, merged in `after:` order.
+- Answered 2026-12-20: the first targets are WordPress and Astro; the skill is named `composing-content`; Astro embeds are plain links, plus the site's own components when detection finds them; the composer publishes only at the end.
+- Component templates use a small Mustache subset: `{{field}}` (escaped for the target), `{{{field}}}` (raw), `{{#field}}` and `{{^field}}` sections, and the helpers `{{json field}}` and `{{md field}}`. If exact block markup proves hard to match with it, switch to Handlebars.
+- `html` is a built-in raw block type, not an author-facing component. The importer uses it for anything it does not recognise, and every serializer passes it through.
+- `content.json` also carries `nextId`, so a deleted ID is never reissued, and `meta`, for frontmatter and post fields.
+- The preview inlines local image and audio files as `data:` URLs. A media library URL returned by an upload is used as it is.
+- `tests/fixtures/compose/idea.md` belongs to the composer lane. The Astro build check runs in a scratch copy of `tests/fixtures/astro-v5/` with `@astrojs/mdx` added.
 
 ## Files
 
@@ -69,22 +75,22 @@ A blog author working in Claude or ChatGPT sees their post as a live visual prev
 
 ### Lane: model (owns: plugins/cm-agent/skills/composing-content/references/content-model.md, plugins/cm-agent/skills/composing-content/scripts/content-model.mjs, plugins/cm-agent/skills/composing-content/scripts/validate-content.mjs, tests/fixtures/compose/model/**)
 
-1. Write `references/content-model.md` and `scripts/content-model.mjs`:
+1. [x] Write `references/content-model.md` and `scripts/content-model.mjs`:
    - Define `content.json` as `{ version, title, target, blocks: [{ id, type, fields }] }`.
    - Define the edit operations `insert(type, fields, where, anchorId)`, `update(id, fields)`, `move(id, where, anchorId)`, `remove(id)` and `retype(id, type)`.
    - Assign IDs that are never reused.
 
    Why: moves "a scripted run of ten spoken edits produces a preview showing every block in order with its ID"; every other lane reads this format. Verify: `node scripts/content-model.mjs --self-test` passes cases for each operation, including moving a block and confirming its ID is unchanged, and deleting `b3` then inserting a block that gets a new ID rather than `b3`.
-2. Write `scripts/validate-content.mjs`. It checks structure and unique IDs, required component fields against each manifest, alt text on every image unless the image is marked decorative, and allowed URL hosts for video and embed. With `--target wordpress|astro` it checks the serialized output as well. Why: moves "both pass `validate-content.mjs --target`"; it catches bad content before the preview or a publish. Verify: `--self-test` passes at least one valid document and at least eight rejected ones (duplicate ID, an image with no alt text, a YouTube block given a non-YouTube link, and so on), and each rejection names the exact path, such as `blocks[4].fields.alt`.
+2. [x] Write `scripts/validate-content.mjs`. It checks structure and unique IDs, required component fields against each manifest, alt text on every image unless the image is marked decorative, and allowed URL hosts for video and embed. With `--target wordpress|astro` it checks the serialized output as well. Why: moves "both pass `validate-content.mjs --target`"; it catches bad content before the preview or a publish. Verify: `--self-test` passes at least one valid document and at least eight rejected ones (duplicate ID, an image with no alt text, a YouTube block given a non-YouTube link, and so on), and each rejection names the exact path, such as `blocks[4].fields.alt`.
 
 ### Lane: components (owns: plugins/cm-agent/skills/composing-content/assets/components/**, plugins/cm-agent/skills/composing-content/references/components.md, tests/fixtures/compose/components/**; after: model)
 
-3. Write `references/components.md` and the manifest format. Each `component.json` gives `name`, `label`, spoken aliases ("photo" → image, "IG post" → embed), `fields` with types, the `ask` prompt and validation for each field, and one template per target (`preview.html`, `wordpress.html`, `astro.mdx`). Why: moves "for each component, the agent asks only what that component needs"; the questions come from the manifest, not from the agent's guesswork. Verify: a reviewer can add a dummy component by following only `components.md`, and `validate-content.mjs` accepts a document that uses it.
-4. Add the thirteen first-set components in `assets/components/`. Why: moves "an Instagram embed", "an image above", "a pull quote" and the rest of the ten-edit script; these are the pieces the author places. Verify: every component has all three templates, and its fixture under `tests/fixtures/compose/components/` passes `validate-content.mjs`. The embed component's `ask` list requests only the post link, and it rejects a link from an unsupported host.
+3. [x] Write `references/components.md` and the manifest format. Each `component.json` gives `name`, `label`, spoken aliases ("photo" → image, "IG post" → embed), `fields` with types, the `ask` prompt and validation for each field, and one template per target (`preview.html`, `wordpress.html`, `astro.mdx`). Why: moves "for each component, the agent asks only what that component needs"; the questions come from the manifest, not from the agent's guesswork. Verify: a reviewer can add a dummy component by following only `components.md`, and `validate-content.mjs` accepts a document that uses it.
+4. [x] Add the thirteen first-set components in `assets/components/`. Why: moves "an Instagram embed", "an image above", "a pull quote" and the rest of the ten-edit script; these are the pieces the author places. Verify: every component has all three templates, and its fixture under `tests/fixtures/compose/components/` passes `validate-content.mjs`. The embed component's `ask` list requests only the post link, and it rejects a link from an unsupported host.
 
 ### Lane: preview (owns: plugins/cm-agent/skills/composing-content/scripts/render-preview.mjs, plugins/cm-agent/skills/composing-content/assets/preview.html, tests/fixtures/compose/preview/**; after: model)
 
-5. Write `assets/preview.html` and `scripts/render-preview.mjs`. The page shows the post as a reader would, plus:
+5. [x] Write `assets/preview.html` and `scripts/render-preview.mjs`. The page shows the post as a reader would, plus:
    - an ID badge on each block
    - a numbered insertion point between blocks
    - a short legend of example commands
@@ -92,20 +98,20 @@ A blog author working in Claude or ChatGPT sees their post as a live visual prev
    - light and dark modes and a visible focus style
 
    The output is one self-contained file with nothing loaded from the network. Why: moves "a preview showing every block in order with its ID"; the person sees what they are making and has words to point at it. Verify: `render-preview.mjs --self-test` passes, and rendering `tests/fixtures/compose/preview/all-components.json` produces a page that contains every ID and no `http` URLs in `src` or `href` attributes other than the link text of embed cards.
-6. Make the renderer accept `--highlight <id>` and `--diff <previous.json>` so the regenerated page marks the block just changed. Why: moves the same criterion; after a spoken edit the person should spot the change without reading the whole page. Verify: rendering with `--diff` against the fixture's previous version marks exactly the blocks that changed.
+6. [x] Make the renderer accept `--highlight <id>` and `--diff <previous.json>` so the regenerated page marks the block just changed. Why: moves the same criterion; after a spoken edit the person should spot the change without reading the whole page. Verify: rendering with `--diff` against the fixture's previous version marks exactly the blocks that changed.
 
 ### Lane: serializers (owns: plugins/cm-agent/skills/composing-content/scripts/serialize.mjs, plugins/cm-agent/skills/composing-content/references/serializers.md, plugins/cm-agent/skills/composing-content/scripts/import.mjs, tests/fixtures/compose/serializers/**; after: model, components)
 
-7. Write `scripts/serialize.mjs` and `references/serializers.md`:
+7. [x] Write `scripts/serialize.mjs` and `references/serializers.md`:
    - WordPress output is core block markup (`<!-- wp:image {"id":123} -->`), with embeds as `core/embed` blocks.
    - Astro output is MDX with frontmatter from the spec fields, images as Markdown or the site's image component, and embeds as plain links or a component the site already has. Detection reports which components exist.
 
    Why: moves "the same document then converts to WordPress block markup and to Astro MDX"; one document, two CMSes. Verify: `serialize.mjs --self-test` passes, and the WordPress output of the all-components fixture pasted into a local block editor (the code editor view) shows no "This block contains unexpected or invalid content" warnings.
-8. Write `scripts/import.mjs`, which turns an existing post into `content.json`. It handles Markdown or MDX by headings, paragraphs, images and links, and WordPress block markup block by block. Anything it does not recognise becomes a raw `html` block, never dropped. Why: moves the objective's "manage your whole blog": the author can edit posts that already exist, not only new ones. Verify: importing then serializing the fixture post gives back equivalent output, compared after whitespace normalisation, and an unrecognised block survives the round trip as a raw `html` block.
+8. [x] Write `scripts/import.mjs`, which turns an existing post into `content.json`. It handles Markdown or MDX by headings, paragraphs, images and links, and WordPress block markup block by block. Anything it does not recognise becomes a raw `html` block, never dropped. Why: moves the objective's "manage your whole blog": the author can edit posts that already exist, not only new ones. Verify: importing then serializing the fixture post gives back equivalent output, compared after whitespace normalisation, and an unrecognised block survives the round trip as a raw `html` block.
 
 ### Lane: media (owns: plugins/cm-agent/skills/composing-content/references/media.md, tests/fixtures/compose/media/**; after: model)
 
-9. Write `references/media.md`:
+9. [x] Write `references/media.md`:
    - For WordPress, upload with `POST /media` from the connector guide, then record `mediaId`, `url` and dimensions in the block.
    - For git sites, copy the file into the content type's assets folder and record its path.
    - For audio and video files, the same flow applies. Video links (YouTube or Vimeo) need no upload.
@@ -115,7 +121,7 @@ A blog author working in Claude or ChatGPT sees their post as a live visual prev
 
 ### Lane: composer (owns: plugins/cm-agent/skills/composing-content/SKILL.md, plugins/cm-agent/skills/composing-content/references/editing-by-voice.md, plugins/cm-agent/skills/composing-content/references/platforms.md, tests/fixtures/compose/composer/**; after: model, components, preview, serializers, media)
 
-10. Write `references/editing-by-voice.md`:
+10. [x] Write `references/editing-by-voice.md`:
     - Resolve a target in this order: ID ("block 4"), ordinal ("the second paragraph"), quoted text ("the paragraph starting 'When we…'"), type ("the image"). Ask when more than one block matches.
     - Map placements to operations.
     - Map aliases to components through the manifests.
@@ -178,13 +184,13 @@ A blog author working in Claude or ChatGPT sees their post as a live visual prev
 
 ## Acceptance Criteria
 
-- [ ] Walking the ten-command script from `tests/fixtures/compose/idea.md` produces a preview that shows every block in order with its ID and marks the most recent change.
+- [x] Walking the ten-command script from `tests/fixtures/compose/idea.md` produces a preview that shows every block in order with its ID and marks the most recent change.
 - [ ] Every component asks only the questions in its manifest. An embed asks for the link alone, and an image cannot be added without alt text or an explicit decorative mark.
 - [ ] Ambiguous commands lead to a question naming the matching blocks, never a guessed edit.
 - [ ] In Claude the whole session updates one artifact. In ChatGPT or another agent it regenerates one HTML file.
 - [ ] A file the author attaches lands in the WordPress media library (or the site's assets folder) only after they confirm, and the block records the returned ID or path.
-- [ ] The same `content.json` serializes to WordPress block markup that the block editor accepts without warnings, and to Astro MDX that the site builds. Both pass `validate-content.mjs --target`.
-- [ ] Importing an existing Markdown or WordPress post and serializing it again gives equivalent output, with unknown blocks kept as raw HTML.
+- [x] The same `content.json` serializes to WordPress block markup that the block editor accepts without warnings, and to Astro MDX that the site builds. Both pass `validate-content.mjs --target`.
+- [x] Importing an existing Markdown or WordPress post and serializing it again gives equivalent output, with unknown blocks kept as raw HTML.
 - [ ] Ship gates pass: `claude plugin validate . --strict`, `npx skills add ./ -l`, every `--self-test`, and `node scripts/version.mjs --check-bumped origin/main` exit 0.
 
 ## Verification
@@ -208,7 +214,4 @@ A blog author working in Claude or ChatGPT sees their post as a live visual prev
 
 ## Open Questions
 
-- Should the first targets be WordPress and Astro, or would you rather swap Astro for Ghost? Default: WordPress and Astro, since the WordPress connector is already planned and Astro is your own stack.
-- Is `composing-content` the right skill name? Default: `composing-content`, which matches the verb-ing names of the other skills.
-- Should Astro embeds use plain links, or components from a site's own library such as astro-kit? Default: plain links, plus the site's components when detection finds them.
-- Should the composer create a draft in the CMS early and keep saving to it, or only publish at the end? Default: only at the end, so nothing reaches the CMS until the author says so.
+None. The four original questions are answered in Decisions.

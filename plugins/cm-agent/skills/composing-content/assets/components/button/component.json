@@ -1,0 +1,23 @@
+{
+  "name": "button",
+  "label": "Button",
+  "aliases": [
+    "cta",
+    "call to action",
+    "link button"
+  ],
+  "fields": [
+    {
+      "name": "text",
+      "type": "string",
+      "required": true,
+      "ask": "What should the button say?"
+    },
+    {
+      "name": "url",
+      "type": "url",
+      "required": true,
+      "ask": "Where should the button go?"
+    }
+  ]
+}

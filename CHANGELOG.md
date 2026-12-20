@@ -48,6 +48,43 @@ Plugin versions and the marketplace catalog version move together — see
   such as `0.2.0 -> 0.1.0` as a successful bump, and the bump command accepted
   an explicit target below the current version.
 
+## [0.6.0] — 2026-12-20
+
+### Added
+
+- `composing-content` skill: the author sees a post as a live preview and
+  edits it in plain speech by block ID ("put an image above the second
+  paragraph", "make b4 a pull quote"). The post lives in one CMS-neutral
+  `content.json` document; the preview and every CMS output are generated from
+  it.
+- Thirteen components as data under `assets/components/`: heading, paragraph,
+  list, quote, callout, image, gallery, video, audio, embed, button, divider
+  and code. Each manifest holds its fields, the questions to ask, validation,
+  and one template per target. Adding a component adds a folder, not code.
+- Five zero-dependency scripts, each with `--self-test`: `content-model.mjs`
+  (edit operations, IDs that are never reused), `validate-content.mjs`
+  (structure, component fields, alt text, allowed hosts, `--target` checks),
+  `render-preview.mjs` (one self-contained page with `--highlight` and
+  `--diff`), `serialize.mjs` (WordPress block markup and Astro MDX) and
+  `import.mjs` (Markdown, MDX or WordPress block markup to `content.json`,
+  with anything unrecognised kept as a raw `html` block).
+- References for the content model, components, editing by voice, media
+  upload, serializers and platforms.
+- CI runs the five new self-tests.
+
+### Verification and limitations
+
+- Checked on a local WordPress 7.2: the WordPress output of every component
+  opened in the block editor with all 28 blocks valid, and a media upload
+  following `references/media.md` returned 201 and was recorded in the block.
+- Checked with Astro 5: the MDX output of every component built with
+  `@astrojs/mdx`, with and without `astro-embed` components.
+- The preview page passed an axe run in light and dark mode except for
+  heading order, which depends on the post's own headings.
+- Not yet checked: a full spoken session in Claude and in ChatGPT.
+- WordPress and Astro are the only targets. Whether an embed renders on a
+  WordPress site depends on that site's oEmbed providers.
+
 ## [0.5.0] — 2026-12-20
 
 ### Added

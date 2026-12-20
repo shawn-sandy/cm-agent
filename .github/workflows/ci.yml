@@ -33,6 +33,12 @@ jobs:
       - name: Spec validator self-test
         run: node plugins/cm-agent/skills/writing-publish-specs/scripts/validate-spec.mjs --self-test
 
+      - name: Composer self-tests
+        run: |
+          for script in content-model validate-content render-preview serialize import; do
+            node "plugins/cm-agent/skills/composing-content/scripts/$script.mjs" --self-test
+          done
+
   version:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest

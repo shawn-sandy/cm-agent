@@ -1,0 +1,21 @@
+{
+  "name": "code",
+  "label": "Code",
+  "aliases": [
+    "snippet",
+    "code block",
+    "code sample"
+  ],
+  "fields": [
+    {
+      "name": "code",
+      "type": "text",
+      "required": true,
+      "ask": "What is the code?"
+    },
+    {
+      "name": "language",
+      "type": "string"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "name": "list",
+  "label": "List",
+  "aliases": [
+    "bullets",
+    "bullet list",
+    "bulleted list",
+    "numbered list",
+    "checklist"
+  ],
+  "fields": [
+    {
+      "name": "items",
+      "type": "list",
+      "required": true,
+      "ask": "What are the list items?"
+    },
+    {
+      "name": "ordered",
+      "type": "boolean"
+    }
+  ]
+}
