@@ -1,5 +1,5 @@
 ---
-status: approved
+status: in-progress
 type: feature
 created: 2026-12-20
 ---
@@ -153,7 +153,7 @@ and it loads nothing from the network except an allowed font host.
 
 ### Lane: composer-amend (owns: docs/devrelay/2026-12-20-visual-content-composer-blueprint.md)
 
-1. Amend the composer blueprint as an approved change:
+1. [x] Amend the composer blueprint as an approved change:
    - Rewrite its media decision and lane: files local in `media/` until
      publish; site-working links (CDN) kept and never uploaded; low-res
      preview-only copies in `media/preview/` for the artifact; upload and URL
@@ -178,7 +178,7 @@ and it loads nothing from the network except an allowed font host.
 
 ### Lane: format (owns: plugins/cm-agent/skills/building-site-templates/references/template-format.md, plugins/cm-agent/skills/building-site-templates/scripts/validate-template.mjs, plugins/cm-agent/skills/building-site-templates/assets/sample.html, tests/fixtures/templates/format/**)
 
-2. Write `references/template-format.md` and `assets/sample.html`:
+2. [x] Write `references/template-format.md` and `assets/sample.html`:
    - The folder layout and `template.json` fields.
    - The class contract: one class per composer component (heading,
      paragraph, list, quote, callout, image, gallery, video, audio, embed,
@@ -192,7 +192,7 @@ and it loads nothing from the network except an allowed font host.
    source and the composer meet at this contract. Verify: every class in the
    contract appears in `sample.html`, checked by `validate-template.mjs
    --self-test`.
-3. Write `scripts/validate-template.mjs`. It rejects:
+3. [x] Write `scripts/validate-template.mjs`. It rejects:
    - a missing file or a missing required token
    - `header`, `nav`, `footer` or `aside` in `shell.html`, or rules for them
      in `components.css`
@@ -213,7 +213,7 @@ and it loads nothing from the network except an allowed font host.
 
 ### Lane: sources (owns: plugins/cm-agent/skills/building-site-templates/references/from-design-system.md, plugins/cm-agent/skills/building-site-templates/references/from-stylesheets.md, plugins/cm-agent/skills/building-site-templates/references/from-website.md, plugins/cm-agent/skills/building-site-templates/scripts/build-template.mjs, plugins/cm-agent/skills/building-site-templates/scripts/render-sample.mjs, tests/fixtures/templates/sources/**; after: format)
 
-4. Write `references/from-website.md`, with a self-contained script that runs
+4. [x] Write `references/from-website.md`, with a self-contained script that runs
    in the page through a browser's JavaScript tool:
    - It finds the article element (`article`, `main`, `[role=main]`, then
      the largest text block).
@@ -227,14 +227,14 @@ and it loads nothing from the network except an allowed font host.
    `tests/fixtures/templates/sources/website/post.html` in a browser. The
    returned JSON holds the article's font and colours, and none of the values
    unique to the fixture's header and footer.
-5. Write `scripts/build-template.mjs`, which turns that JSON, or a token map
+5. [x] Write `scripts/build-template.mjs`, which turns that JSON, or a token map
    read from any other source, into `cms-template/`. It keeps Google Fonts as
    a stylesheet link, gives every other font a fallback stack, and records in
    `template.json` any role it could not map. Why: moves "writes a
    `cms-template/` folder that passes `validate-template.mjs`". Verify:
    `--self-test` passes, and building from the fixture website JSON then
    running `validate-template.mjs` on the result exits 0.
-6. Write `references/from-design-system.md` and
+6. [x] Write `references/from-design-system.md` and
    `references/from-stylesheets.md`:
    - Design System artifact: list its files, read the token files, map token
      names onto the template's names.
@@ -248,7 +248,7 @@ and it loads nothing from the network except an allowed font host.
    and from `tests/fixtures/templates/sources/design-system/tokens.json`
    each produces a template that passes the validator. Each template's
    body-text colour equals the source value.
-7. Write `scripts/render-sample.mjs`, which inlines a template into
+7. [x] Write `scripts/render-sample.mjs`, which inlines a template into
    `sample.html` and writes one self-contained `sample-preview.html`. Why:
    moves "the sample render shows every composer component"; the author
    approves the look before any post uses it. Verify: `--self-test` passes,
@@ -257,7 +257,7 @@ and it loads nothing from the network except an allowed font host.
 
 ### Lane: skill (owns: plugins/cm-agent/skills/building-site-templates/SKILL.md, tests/fixtures/templates/skill/**; after: format, sources)
 
-8. Write `SKILL.md`:
+8. [x] Write `SKILL.md`:
    1. Ask once whose site it is (own, client or other) and record it. The
       answer never blocks the run.
    2. Pick the source in fidelity order, or take the one the author names.
@@ -279,7 +279,7 @@ and it loads nothing from the network except an allowed font host.
 
 ### Lane: lead (after: composer-amend, format, sources, skill)
 
-9. Add the three new `--self-test` runs to `.github/workflows/ci.yml`. Run
+9. [x] Add the three new `--self-test` runs to `.github/workflows/ci.yml`. Run
    `node scripts/version.mjs cm-agent minor`. Add a `CHANGELOG.md` entry and
    the README skill-table row. Why: moves "ship gates pass". Verify: the five
    commands in CLAUDE.md and the three new self-tests exit 0, and `npx skills
@@ -287,22 +287,22 @@ and it loads nothing from the network except an allowed font host.
 
 ## Acceptance Criteria
 
-- [ ] Pointing the skill at the fixture website page writes a `cms-template/`
+- [x] Pointing the skill at the fixture website page writes a `cms-template/`
   that passes `validate-template.mjs`. Its sample render shows every composer
   component in the page's article styles, with none of its header,
   navigation or footer.
-- [ ] Templates built from the fixture Astro stylesheet and the fixture
+- [x] Templates built from the fixture Astro stylesheet and the fixture
   Design System tokens also pass, with body-text colour equal to the source
   value.
-- [ ] The sample render loads nothing from the network except an allowed
+- [x] The sample render loads nothing from the network except an allowed
   font host. Any other font is named with its fallback.
-- [ ] A template containing page chrome, or a remote image, is rejected with
+- [x] A template containing page chrome, or a remote image, is rejected with
   the file and rule named. Body text under 4.5:1 is reported as a warning.
-- [ ] The composer blueprint is amended: media stays local until publish,
+- [x] The composer blueprint is amended: media stays local until publish,
   working CDN links are kept and never uploaded, the artifact preview uses
   low-res copies that are never published, components carry per-target
   support with compose-time warnings, and the preview takes `--template`.
-- [ ] Ship gates pass: `claude plugin validate . --strict`, `npx skills add
+- [x] Ship gates pass: `claude plugin validate . --strict`, `npx skills add
   ./ -l`, every `--self-test`, and `node scripts/version.mjs --check-bumped
   origin/main` exit 0.
 

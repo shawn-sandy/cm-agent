@@ -1,0 +1,16 @@
+.cm-content { margin: 0; }
+.cm-heading { margin: 0; }
+.cm-paragraph { margin: 0; }
+.cm-list { margin: 0; }
+.cm-quote { margin: 0; }
+.cm-callout { margin: 0; }
+.cm-image { margin: 0; }
+.cm-gallery { margin: 0; }
+.cm-video { margin: 0; }
+.cm-audio { margin: 0; }
+.cm-embed { margin: 0; }
+.cm-button { margin: 0; }
+.cm-divider { margin: 0; }
+.cm-code { margin: 0; }
+.cm-image img { max-width: 100%; }
+.cm-quote { background: url(https://images.example.com/paper.jpg); }

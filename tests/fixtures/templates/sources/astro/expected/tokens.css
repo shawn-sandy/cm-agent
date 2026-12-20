@@ -1,0 +1,24 @@
+/* Content-area tokens for the composer preview. Built 2026-12-20. */
+:root {
+  --cm-text: #1f2933;
+  --cm-background: #ffffff;
+  --cm-link: #1d4ed8;
+  --cm-accent: #c2410c;
+  --cm-rule: #e4e7eb;
+  --cm-font-body: 'Lora', Georgia, serif;
+  --cm-font-heading: 'Inter', system-ui, sans-serif;
+  --cm-size-body: 1.125rem;
+  --cm-size-h1: 2.25rem;
+  --cm-size-h2: 1.625rem;
+  --cm-size-h3: 1.3125rem;
+  --cm-line-height: 1.65;
+  --cm-content-width: 65ch;
+  --cm-block-space: 1.5rem;
+  --cm-heading: #1f2933;
+  --cm-muted: #52606d;
+  --cm-on-accent: #ffffff;
+  --cm-font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --cm-code-background: #f5f7fa;
+  --cm-size-small: 0.875rem;
+  --cm-radius: 6px;
+}
