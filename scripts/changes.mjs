@@ -116,6 +116,17 @@ export function expectedVersions(base, levels) {
   return { plugins, catalog };
 }
 
+/**
+ * Whether any recorded version differs between two revisions. A plugin that
+ * did not exist at the base is new, not moved: its first version is allowed.
+ */
+export function versionsMoved(base, head) {
+  if (base.catalog !== head.catalog) return true;
+  return Object.entries(head.plugins).some(
+    ([n, v]) => base.plugins[n] && (base.plugins[n].manifest !== v.manifest || base.plugins[n].entry !== v.entry),
+  );
+}
+
 export const pendingLine = (n, ref) => `${n} change file(s) pending release on ${ref}`;
 
 /**
@@ -152,6 +163,7 @@ export function checkVerdict(f) {
       }
       const allowed = Object.keys(f.expected.plugins).map(manifestPath);
       const extra = f.pluginPaths.filter((p) => !allowed.includes(p));
+      extra.push(...f.manifestShipped);
       if (extra.length) fail(`a release changes only versions, but also changes: ${extra.join(', ')}`);
       if (!f.newHeadings.includes(f.expected.catalog)) {
         fail(`CHANGELOG.md has no new "## [${f.expected.catalog}]" section`);
@@ -211,8 +223,8 @@ function versionsAt(rev) {
   return { catalog: catalog.version, plugins, names: catalog.plugins.map((p) => p.name) };
 }
 
-/** The catalog with every version blanked, to spot shipped non-version edits. */
-function catalogShape(text) {
+/** A manifest with every version blanked, to spot shipped non-version edits. */
+function shape(text) {
   if (text === null) return null;
   const c = JSON.parse(text);
   delete c.version;
@@ -276,25 +288,21 @@ function check(baseRef) {
     }
   }
 
-  const versionsMoved =
-    base.catalog !== head.catalog ||
-    Object.keys(head.plugins).some(
-      (n) =>
-        !base.plugins[n] ||
-        base.plugins[n].manifest !== head.plugins[n].manifest ||
-        base.plugins[n].entry !== head.plugins[n].entry,
-    );
   const headings = (text) => [...(text ?? '').matchAll(RELEASE_HEADING)].map((m) => m[1]);
   const baseHeadings = headings(show(mb, CHANGELOG));
 
+  const pluginPaths = diff.map(([, p]) => p).filter((p) => p.startsWith('plugins/'));
   const { ok, lines } = checkVerdict({
-    pluginPaths: diff.map(([, p]) => p).filter((p) => p.startsWith('plugins/')),
-    catalogShipped: catalogShape(show(mb, MARKETPLACE)) !== catalogShape(show('HEAD', MARKETPLACE)),
+    pluginPaths,
+    catalogShipped: shape(show(mb, MARKETPLACE)) !== shape(show('HEAD', MARKETPLACE)),
+    manifestShipped: pluginPaths.filter(
+      (p) => /^plugins\/[^/]+\/\.claude-plugin\/plugin\.json$/.test(p) && shape(show(mb, p)) !== shape(show('HEAD', p)),
+    ),
     added,
     deleted,
     pending: changeFilesAt(mb),
     errors,
-    versionsMoved,
+    versionsMoved: versionsMoved(base, head),
     changelogTouched: diff.some(([, p]) => p === CHANGELOG),
     base,
     head,
@@ -479,6 +487,7 @@ function selfTest() {
       head: { plugins: { 'cm-agent': { manifest: '0.7.0', entry: '0.7.0' } }, catalog: '0.7.0' },
       expected: null,
       newHeadings: [],
+      manifestShipped: [],
       ...o,
     });
     const v = (o) => checkVerdict(facts(o));
@@ -534,7 +543,30 @@ function selfTest() {
     check('entry drifts from plugin.json', release({ head: at('0.8.0', '0.7.0', '0.8.0') }).ok, false);
     check('release also changes a skill', release({ pluginPaths: [...manifest, ...skill] }).ok, false);
     check('release changes catalog text', release({ catalogShipped: true }).ok, false);
+    check('release changes plugin.json beyond its version', release({ manifestShipped: manifest }).ok, false);
+    check(
+      'plugin.json description change needs a change file',
+      v({ pluginPaths: manifest, manifestShipped: manifest }).ok,
+      false,
+    );
     check('changelog lacks the heading', release({ newHeadings: [] }).ok, false);
+  });
+
+  run('versions moved', () => {
+    const at = (m, e, c, extra = {}) => ({
+      plugins: { 'cm-agent': { manifest: m, entry: e }, ...extra },
+      catalog: c,
+    });
+    const base = at('0.7.0', '0.7.0', '0.7.0');
+    check('unchanged', versionsMoved(base, at('0.7.0', '0.7.0', '0.7.0')), false);
+    check('plugin.json moved', versionsMoved(base, at('0.8.0', '0.7.0', '0.7.0')), true);
+    check('entry moved', versionsMoved(base, at('0.7.0', '0.8.0', '0.7.0')), true);
+    check('catalog moved', versionsMoved(base, at('0.7.0', '0.7.0', '0.8.0')), true);
+    check(
+      'new plugin at its first version is not a move',
+      versionsMoved(base, at('0.7.0', '0.7.0', '0.7.0', { newp: { manifest: '0.1.0', entry: '0.1.0' } })),
+      false,
+    );
   });
 
   run('pending line', () => {
