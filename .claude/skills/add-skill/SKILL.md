@@ -1,6 +1,6 @@
 ---
 name: add-skill
-description: Scaffolds a new Agent Skill in this marketplace with the exact frontmatter, directory layout, version bump, and CHANGELOG entry the repo requires. Use when adding a skill to an existing plugin or standing up a whole new plugin.
+description: Scaffolds a new Agent Skill in this marketplace with the exact frontmatter, directory layout, and change file the repo requires. Use when adding a skill to an existing plugin or standing up a whole new plugin.
 disable-model-invocation: true
 allowed-tools: Bash(node:*) Bash(mkdir:*) Bash(claude:*) Bash(git:*) Read Write Edit Glob Grep
 ---
@@ -75,16 +75,22 @@ Body rules:
 - Match the surrounding prose style: plain Markdown wrapped at roughly 80
   columns. There is no formatter — the repo is deliberately dependency-free.
 
-## 4. Bump and record
+## 4. Record the change
 
-Adding a skill is a **minor** bump on its plugin:
+Adding a skill is a **minor** change on its plugin. Do not bump the version or
+edit `CHANGELOG.md`; add `.changes/<skill-name>.md`:
 
-```bash
-node scripts/version.mjs <plugin> minor
+```markdown
+---
+<plugin>: minor
+---
+
+### Added
+
+- `<skill-name>` skill: what it does, in one line.
 ```
 
-Never hand-edit versions. Then add a `CHANGELOG.md` entry under `## [Unreleased]`
-in Keep a Changelog format.
+The next release turns it into the version bump and changelog entry.
 
 ## 5. Verify
 
@@ -92,7 +98,7 @@ Run the `/verify` skill, or at minimum:
 
 ```bash
 claude plugin validate . --strict
-node scripts/version.mjs --self-test
+node scripts/changes.mjs --check origin/main
 ```
 
 Then confirm by hand that the frontmatter `name` matches the directory — the

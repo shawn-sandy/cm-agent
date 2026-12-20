@@ -5,13 +5,11 @@
 // --strict` fails when they drift, and plugin.json wins at install time.
 //
 //   node scripts/version.mjs <plugin> <major|minor|patch|X.Y.Z>
-//   node scripts/version.mjs --check-bumped <base-ref>
 //   node scripts/version.mjs --self-test
 //
 // Zero dependencies, Node 18+.
 
-import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -64,119 +62,6 @@ export function setPluginJsonVersion(text, next) {
     );
   }
   return text.replace(/("version"\s*:\s*)"[^"]*"/, `$1"${next}"`);
-}
-
-/**
- * Decide whether one plugin satisfies the bump rule. Pure — the git lookups
- * happen in checkBumped, so this stays testable.
- */
-export function bumpVerdict({ changed, baseVersion, headVersion }) {
-  if (!changed) return { ok: true, note: 'untouched' };
-  if (baseVersion === null) return { ok: true, note: `new plugin at ${headVersion}` };
-  const dir = semverCmp(headVersion, baseVersion);
-  if (dir === 0) return { ok: false, note: `changed but still ${headVersion} — bump it` };
-  if (dir < 0) {
-    return { ok: false, note: `went backwards ${baseVersion} -> ${headVersion} — versions must increase` };
-  }
-  return { ok: true, note: `${baseVersion} -> ${headVersion}` };
-}
-
-/**
- * Decide whether the catalog version satisfies its own rule: it moves whenever
- * any plugin changes, is added, or is removed. Pure, like bumpVerdict.
- */
-export function catalogVerdict({ pluginsChanged, baseVersion, headVersion }) {
-  if (!pluginsChanged) return { ok: true, note: 'no plugin changes' };
-  if (baseVersion === null) return { ok: true, note: `new catalog at ${headVersion}` };
-  const dir = semverCmp(headVersion, baseVersion);
-  if (dir === 0) {
-    return { ok: false, note: `plugins changed but catalog is still ${headVersion} — bump it` };
-  }
-  if (dir < 0) {
-    return { ok: false, note: `catalog went backwards ${baseVersion} -> ${headVersion} — versions must increase` };
-  }
-  return { ok: true, note: `${baseVersion} -> ${headVersion}` };
-}
-
-const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8' });
-
-/** CI guard: every plugin touched since <base-ref> must have a new version. */
-function checkBumped(baseRef) {
-  if (!baseRef) {
-    console.error('usage: node scripts/version.mjs --check-bumped <base-ref>');
-    return 1;
-  }
-  // merge-base is the real precondition: `git diff A...HEAD` needs it, and it
-  // fails both on an unknown ref and on a shallow clone that lacks the history.
-  // rev-parse alone passes on a shallow clone and lets the diff throw later.
-  try {
-    execFileSync('git', ['merge-base', baseRef, 'HEAD'], { cwd: ROOT, stdio: 'ignore' });
-  } catch {
-    console.error(
-      `cannot compare against "${baseRef}" — unknown ref, or the clone is too shallow to reach it.` +
-        `\nIn CI, actions/checkout needs fetch-depth: 0.`,
-    );
-    return 1;
-  }
-
-  const names = readdirSync(join(ROOT, 'plugins'), { withFileTypes: true })
-    .filter((d) => d.isDirectory())
-    .map((d) => d.name);
-
-  // A plugin present at base but gone now is a removal — the catalog must move
-  // for that too, and the directory scan above cannot see it.
-  let baseNames = [];
-  try {
-    baseNames = JSON.parse(git('show', `${baseRef}:.claude-plugin/marketplace.json`)).plugins.map(
-      (entry) => entry.name,
-    );
-  } catch {
-    // No catalog at base — the whole marketplace is new in this branch.
-  }
-  const removed = baseNames.filter((n) => !names.includes(n));
-  let pluginsChanged = removed.length > 0;
-  if (removed.length) console.log(`ok   ${removed.join(', ')}: removed`);
-
-  let failed = 0;
-  for (const name of names) {
-    const rel = `plugins/${name}`;
-    const changed = git('diff', '--name-only', `${baseRef}...HEAD`, '--', rel).trim() !== '';
-    if (changed) pluginsChanged = true;
-
-    let baseVersion = null;
-    try {
-      baseVersion = JSON.parse(
-        git('show', `${baseRef}:${rel}/.claude-plugin/plugin.json`),
-      ).version;
-    } catch {
-      // Absent at base — a plugin added in this branch.
-    }
-    const headVersion = JSON.parse(readFileSync(pluginManifest(name), 'utf8')).version;
-
-    const { ok, note } = bumpVerdict({ changed, baseVersion, headVersion });
-    console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}: ${note}`);
-    if (!ok) failed++;
-  }
-
-  let baseCatalog = null;
-  try {
-    baseCatalog = JSON.parse(git('show', `${baseRef}:.claude-plugin/marketplace.json`)).version;
-  } catch {
-    // Absent at base, handled by catalogVerdict.
-  }
-  const headCatalog = JSON.parse(readFileSync(MARKETPLACE, 'utf8')).version;
-  const cat = catalogVerdict({ pluginsChanged, baseVersion: baseCatalog, headVersion: headCatalog });
-  console.log(`${cat.ok ? 'ok  ' : 'FAIL'} marketplace catalog: ${cat.note}`);
-  if (!cat.ok) failed++;
-
-  if (failed) {
-    console.error(
-      `\n${failed} version(s) not bumped.` +
-        `\nRun: node scripts/version.mjs <plugin> <major|minor|patch>`,
-    );
-    return 1;
-  }
-  return 0;
 }
 
 function main(argv) {
@@ -243,7 +128,7 @@ function main(argv) {
   console.log(`${name}: ${current} -> ${next}`);
   console.log(`marketplace: ${catalogNext}`);
   console.log('');
-  console.log('Next: add a CHANGELOG.md entry, then run `claude plugin validate . --strict`');
+  console.log('Next: run `claude plugin validate . --strict`');
   return 0;
 }
 
@@ -279,43 +164,34 @@ function selfTest() {
     setPluginJsonVersion(sample.replace('"name": "x"', '"version": "9.9.9"'), '0.2.0'),
   );
 
-  const verdict = (o) => bumpVerdict(o).ok;
-  check('untouched plugin passes', verdict({ changed: false, baseVersion: '0.1.0', headVersion: '0.1.0' }), true);
-  check('changed without bump fails', verdict({ changed: true, baseVersion: '0.1.0', headVersion: '0.1.0' }), false);
-  check('changed with bump passes', verdict({ changed: true, baseVersion: '0.1.0', headVersion: '0.2.0' }), true);
-  check('new plugin passes', verdict({ changed: true, baseVersion: null, headVersion: '0.1.0' }), true);
-
   check('explicit target patches catalog', catalogTarget('1.4.0', '0.2.0'), '1.4.1');
   check('explicit target never downgrades', catalogTarget('1.4.0', '0.2.0') > '1.4.0', true);
   check('relative step passes through', catalogTarget('1.4.0', 'minor'), '1.5.0');
-
-  const cat = (o) => catalogVerdict(o).ok;
-  check('no plugin changes passes', cat({ pluginsChanged: false, baseVersion: '0.1.0', headVersion: '0.1.0' }), true);
-  check('plugins changed without catalog bump fails', cat({ pluginsChanged: true, baseVersion: '0.1.0', headVersion: '0.1.0' }), false);
-  check('plugins changed with catalog bump passes', cat({ pluginsChanged: true, baseVersion: '0.1.0', headVersion: '0.2.0' }), true);
-  check('new catalog passes', cat({ pluginsChanged: true, baseVersion: null, headVersion: '0.1.0' }), true);
 
   check('cmp less', semverCmp('0.1.0', '0.2.0'), -1);
   check('cmp greater', semverCmp('1.0.0', '0.9.9'), 1);
   check('cmp equal', semverCmp('1.2.3', '1.2.3'), 0);
   check('cmp patch precision', semverCmp('1.2.10', '1.2.9'), 1);
-  check('plugin downgrade fails', verdict({ changed: true, baseVersion: '0.2.0', headVersion: '0.1.0' }), false);
-  check('catalog downgrade fails', cat({ pluginsChanged: true, baseVersion: '0.2.0', headVersion: '0.1.0' }), false);
 
   if (failures.length) {
     for (const f of failures) console.error(`FAIL ${f}`);
     console.error(`\n${failures.length} failing case(s)`);
     return 1;
   }
-  console.log('29 cases pass');
+  console.log('19 cases pass');
   return 0;
 }
 
-const args = process.argv.slice(2);
-process.exit(
-  args[0] === '--self-test'
-    ? selfTest()
-    : args[0] === '--check-bumped'
-      ? checkBumped(args[1])
-      : main(args),
-);
+// Run only when executed directly, so scripts/changes.mjs can import the bump
+// helpers above without this module exiting its process.
+const invokedPath = (() => {
+  try {
+    return realpathSync(process.argv[1] ?? '');
+  } catch {
+    return '';
+  }
+})();
+if (invokedPath === realpathSync(fileURLToPath(import.meta.url))) {
+  const args = process.argv.slice(2);
+  process.exit(args[0] === '--self-test' ? selfTest() : main(args));
+}

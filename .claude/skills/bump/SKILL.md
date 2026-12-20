@@ -1,78 +1,64 @@
 ---
 name: bump
-description: Moves a plugin's version through scripts/version.mjs, records the change in CHANGELOG.md, and revalidates. Use when releasing or when CI reports that a changed plugin was not bumped.
+description: Releases pending change files - runs scripts/changes.mjs release to bump each plugin once through scripts/version.mjs, write the CHANGELOG.md section, and revalidate. Use when cutting a release or when change files are pending on main.
 disable-model-invocation: true
-allowed-tools: Bash(node:*) Bash(git:*) Bash(claude:*) Read Edit Grep Glob
+allowed-tools: Bash(node:*) Bash(git:*) Bash(claude:*) Read Grep Glob
 ---
 
-# Bumping a plugin version
+# Releasing pending changes
 
-Arguments: `$ARGUMENTS` — the plugin name and the step
-(`major`, `minor`, `patch`, or an explicit `X.Y.Z`). Default plugin is
-`cm-agent`.
+Feature branches never bump. Each pull request adds `.changes/<slug>.md`
+naming a plugin and a level; this procedure turns every pending file into one
+bump and one changelog section.
 
-## 1. Choose the step from what actually changed
+## 1. Cut a release branch from the latest main
 
-Look at the diff first — `git diff origin/main...HEAD --stat` — then apply this
-repo's policy, which is stricter than a default semver reading:
+```bash
+git fetch origin
+git switch -c release/next origin/main
+```
 
-| Change | Step |
+## 2. Check the levels before releasing
+
+Read each `.changes/*.md`. The policy, stricter than a default semver reading:
+
+| Change | Level |
 | --- | --- |
 | A skill was added | **minor** |
 | An existing skill was rewritten, renamed, or removed | **major** |
 | Wording, a reference file, or a script was fixed | **patch** |
 
-Major for a rewrite is not optional. Installed agents route on skill
-descriptions, so changing one changes behavior for everyone who already has it.
-CI checks only that a version moved, not that it moved by the right amount — this
-call is yours, so state your reasoning before running anything.
+CI checks only that a change file exists, not that its level is right. If a
+level looks wrong, say so and stop; fixing it is a change to that file, merged
+before the release.
 
-## 2. Bump
+## 3. Release
 
 ```bash
-node scripts/version.mjs <plugin> <step>
+node scripts/changes.mjs release
 ```
 
-Never hand-edit the numbers. The plugin version is the same string in two files,
-and one of those files also holds the catalog version as that same string, so a
-find-and-replace hits the wrong one.
-
-The script reads the current version from `plugin.json` (the one that wins at
-install), writes both plugin fields, steps the catalog by the same amount, and
-reads the files back to confirm. Both outputs are built and validated in memory
-first, so a failed bump leaves neither file changed.
-
-Two behaviors worth expecting:
-
-- An explicit `X.Y.Z` names the **plugin's** version. The catalog gets a patch
-  bump instead, because assigning it directly could move it backwards.
-- Versions only move forward. A target that does not increase is rejected, and
-  `--check-bumped` treats a downgrade as a failure. A deliberate rollback means
-  editing both files by hand — ask before doing that.
-
-## 3. Record it
-
-Add an entry to `CHANGELOG.md` under `## [Unreleased]`, Keep a Changelog format.
-Describe the user-visible change, not the file that moved.
+It takes the highest level per plugin, runs `scripts/version.mjs` once per
+plugin, writes the dated `## [<version>]` section below `## [Unreleased]`, and
+deletes the consumed files. It does not commit.
 
 ## 4. Verify
 
 ```bash
 claude plugin validate . --strict
-node scripts/version.mjs --self-test
-node scripts/version.mjs --check-bumped origin/main
+node scripts/changes.mjs --check origin/main
 ```
 
-The first catches drift between `plugin.json` and the marketplace entry. The
-last is the exact CI gate.
+The second is the exact CI gate. If it reports an unconsumed change file, one
+reached `main` after this branch was cut: do not run `release` again here,
+which would bump twice. Recut the branch from `main` and start over.
 
-## Releasing
+## 5. Commit and open a pull request
 
-Merging to `main` is what ships — both `/plugin marketplace add` and
-`npx skills add` read the default branch. Tags are for humans reading history:
+Ask before committing, pushing, or opening the pull request. Merging it to
+`main` is what ships. Tags are for humans reading history; ask before pushing
+one:
 
 ```bash
 git tag -a v<version> -m "<plugin> <version>" && git push --tags
 ```
-
-Ask before pushing tags.

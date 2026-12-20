@@ -119,11 +119,13 @@ Eleven cases — one spec that must pass and ten that must be rejected.
 ```
 cm-agent/
 ├── CHANGELOG.md
+├── .changes/                     # pending change files, one per pull request
 ├── .github/
-│   └── workflows/ci.yml          # validation + version guard
+│   └── workflows/ci.yml          # validation + change-file guard
 ├── .claude-plugin/
 │   └── marketplace.json          # marketplace catalog
 ├── scripts/
+│   ├── changes.mjs               # change files, release, PR guard
 │   └── version.mjs               # lockstep version bumps
 └── plugins/
     └── cm-agent/
@@ -179,7 +181,7 @@ without moving any existing skill.
 3. Add an entry to the `plugins` array in `.claude-plugin/marketplace.json` with
    `"source": "./plugins/<name>"`.
 4. Keep the `version` identical in both files — validation fails when they
-   drift. Use `node scripts/version.mjs <name> <step>` for every later bump. See
+   drift. Later bumps happen only in a release. See
    [Versioning](#versioning).
 
 ## Versioning
@@ -207,64 +209,71 @@ Skills version on their own because they install individually —
 `npx skills add ./ --skill humanize-text` takes one skill without the plugin
 around it.
 
-### Bumping
+### Recording a change
 
-Do not hand-edit the numbers. Both plugin versions are the string `"0.2.0"` in
-two different files, and one of them shares that string with the catalog version
-in the same file — a find-and-replace hits the wrong one.
+Feature branches never edit a version or `CHANGELOG.md`. A pull request that
+changes anything under `plugins/` or `.claude-plugin/marketplace.json` adds one
+new file, `.changes/<slug>.md`:
 
-```bash
-node scripts/version.mjs cm-agent minor
+```markdown
+---
+cm-agent: minor
+---
+
+### Added
+
+- `my-skill` skill: what it does, in one line.
 ```
 
-Takes `major`, `minor`, `patch`, or an explicit `X.Y.Z`. It reads the current
-version from `plugin.json` (the one that wins at install), writes both plugin
-fields, steps the catalog, and reads the files back to confirm the write landed.
-Then add a `CHANGELOG.md` entry and validate.
-
-Versions only move forward: an explicit target that does not increase on the
-current version is rejected, and `--check-bumped` treats a downgrade as a
-failure rather than a bump. A deliberate rollback means editing both files by
-hand.
-
-A relative step moves the catalog by the same amount. An explicit `X.Y.Z` names
-the _plugin's_ version, not the catalog's, so the catalog gets a patch bump
-instead — assigning it directly could move it backwards when the catalog is
-ahead. Both output files are built and validated in memory before either is
-written, so a failed bump leaves neither changed.
-
-Forgetting the bump is the common failure, so CI checks it — see
-[Continuous integration](#continuous-integration). To check before pushing:
-
-```bash
-node scripts/version.mjs --check-bumped origin/main
-```
-
-Every plugin with changes since the base ref must carry a new version, and the
-catalog version must move whenever any plugin changes, is added, or is removed.
-Untouched plugins and brand-new ones pass.
-
-The script carries its own tests:
-
-```bash
-node scripts/version.mjs --self-test
-```
-
-Twenty-nine cases — bump arithmetic in both directions, rejected junk input, the
-catalog-target and catalog-verdict rules, and the two guards that keep
-`plugin.json` formatting intact.
+The frontmatter names each plugin and its level by rule two above. The body is
+Keep a Changelog subsections. Because every pull request adds its own file, two
+open pull requests never conflict on a version number or a changelog line.
 
 ### Releasing
 
-Bump, changelog, validate, commit, then tag:
+A release turns every pending change file into one bump and one changelog
+section. Run it by hand, on a branch, and merge it through a pull request:
 
 ```bash
-git tag -a v0.2.0 -m "cm-agent 0.2.0" && git push --tags
+git switch -c release/next origin/main
+node scripts/changes.mjs release
+claude plugin validate . --strict
+git commit -am "release: cm-agent <version>"
 ```
 
-Tags are for humans reading history. `/plugin marketplace add` and
-`npx skills add` both read the default branch, not tags, so a merge to `main` is
-what actually ships.
+`release` takes the highest level named for each plugin, runs
+`node scripts/version.mjs <plugin> <level>` once, writes a dated
+`## [<version>]` section below `## [Unreleased]`, and deletes the change files
+it consumed. `--date YYYY-MM-DD` overrides the date. It does not commit or
+push.
+
+If another change file reaches `main` after the release branch was cut, the
+release pull request fails its check for leaving that file unconsumed. Do not
+run `release` again on that branch, which would bump twice: recut the release
+branch from `main` and run it there.
+
+Merging to `main` is what ships, since `/plugin marketplace add` and
+`npx skills add` both read the default branch. Until a feature's release
+merges, `main` serves its content under the old version number, so release the
+same day as the merges it covers. Tags are for humans reading history:
+
+```bash
+git tag -a v0.8.0 -m "cm-agent 0.8.0" && git push --tags
+```
+
+`version.mjs` does the version write: it reads the current version from
+`plugin.json` (the one that wins at install), writes both plugin fields, steps
+the catalog, and reads the files back. Both outputs are built in memory first,
+so a failed bump leaves neither file changed. Never hand-edit the numbers:
+the plugin version is the same string in two files, and one of them shares it
+with the catalog version, so a find-and-replace hits the wrong one.
+
+Both scripts carry their own tests:
+
+```bash
+node scripts/version.mjs --self-test
+node scripts/changes.mjs --self-test
+```
 
 ## Continuous integration
 
@@ -275,9 +284,21 @@ request and on pushes to `main`. Two jobs:
 self-test. The validator catches malformed JSON, missing required fields, and
 version drift between a plugin entry and its `plugin.json`.
 
-**`version`** — pull requests only. Runs `--check-bumped` against the PR base,
-so a PR that edits a plugin without bumping its version fails, as does one that
-changes a plugin without moving the catalog version.
+**`changes`** — pull requests only. Runs `node scripts/changes.mjs --check`
+against the PR base. A pull request that changes anything shipped must add a
+valid change file and must not move a version or edit `CHANGELOG.md`. A release
+pull request must consume every pending change file, move each version by
+exactly the highest level they name, change nothing else shipped, and add the
+matching changelog section. Pull requests that touch only docs, CI or scripts
+outside `plugins/` need no change file. The job ends by printing how many change
+files are pending release on the base. To run it before pushing:
+
+```bash
+node scripts/changes.mjs --check origin/main
+```
+
+The check is advisory: the `main` ruleset requires no status checks, and
+Actions can be blocked, so whoever merges reads it.
 
 CI installs no project dependencies. The self-tests run directly through `node`,
 and `claude plugin validate` comes from `npx` and needs no credentials, so the
@@ -288,8 +309,8 @@ Two known gaps, both worth knowing before you trust a green check:
 - Neither `claude plugin validate --strict` nor `npx skills add ./ -l` fails on
   a `SKILL.md` with an empty or missing `name`. Skill frontmatter is not linted
   by anything here.
-- The version job checks that a number moved, not that it moved by the right
-  amount. Choosing major over minor is still a judgment call.
+- The changes job checks that a change file exists, not that its level is
+  right. Choosing major over minor is still a judgment call.
 
 ## Validating the repository
 
