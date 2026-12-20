@@ -112,9 +112,12 @@ export function useTemplate(files) {
     if (!local && !/^data:(?:font|image)\//i.test(url) && !isFontUrl(url)) refuse(url);
   };
   for (const m of css.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))/gi)) checkUrl(m[1] ?? m[2] ?? m[3]);
-  // @import and image-set() also take a bare string as a URL: check every string up to the end of the declaration.
-  for (const [decl] of css.matchAll(/(?:@import|image-set\s*\()[^;}]*/gi)) {
-    for (const m of decl.matchAll(/"([^"]*)"|'([^']*)'/g)) checkUrl(m[1] ?? m[2]);
+  // @import and image-set() also take a bare string as a URL, so every quoted string in the sheet is read.
+  // ponytail: no tokenizer. A string is treated as a URL when it starts like one a browser would fetch;
+  // other text ("Note: ...") passes. Use a CSS parser if templates ever come from untrusted authors.
+  for (const m of css.matchAll(/"([^"]*)"|'([^']*)'/g)) {
+    const text = (m[1] ?? m[2]).replace(/\s/g, '');
+    if (/^(?:\/\/|(?:https?|ftp|file|blob|data):)/i.test(text)) checkUrl(text);
   }
   for (const [url] of css.replace(/data:[^\s"')]+/gi, '').matchAll(/(?:[a-z][a-z0-9+.-]*:)?\/\/[^\s"'()]+/gi)) {
     if (!isFontUrl(url)) refuse(url);
@@ -303,6 +306,9 @@ function selfTest() {
   refused('a URL split by a tab is refused', { 'components.css': '.a { background: url("ht\ttp:evil.example/p.gif"); }' }, 'not an allowed font host');
   refused('@import of another host is refused', { 'tokens.css': '@import "http:evil.example/a.css";' }, 'not an allowed font host');
   refused('image-set from another host is refused', { 'components.css': '.a { background: image-set("https:evil.example/p.png" 1x); }' }, 'not an allowed font host');
+  refused('@import with a semicolon in its address is refused', { 'tokens.css': '@import "http:evil.example/a;b.css";' }, 'not an allowed font host');
+  refused('image-set with a brace in its address is refused', { 'components.css': '.a { background: image-set("https:evil.example/a}b.png" 1x); }' }, 'not an allowed font host');
+  check('ordinary strings in CSS pass', (() => { try { useTemplate({ ...files, 'components.css': '.a::before { content: "Note: read; this }"; font-family: "Source Sans 3"; }' }); return true; } catch { return false; } })());
   refused('a data: stylesheet is refused', { 'components.css': '.a { background: url("data:text/css,x"); }' }, 'not an allowed font host');
   check('a relative url() and an inline image pass', (() => { try { useTemplate({ ...files, 'components.css': '.a { background: url(img/bg.png), url("data:image/png;base64,AAAA"); }' }); return true; } catch { return false; } })());
   refused('a template with markup in its CSS is refused', { 'components.css': '</style><script>x</script>' }, 'contains "<"');
