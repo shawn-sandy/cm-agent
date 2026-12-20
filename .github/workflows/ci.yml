@@ -14,7 +14,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # --check-bumped diffs against the PR base, which needs real history.
           fetch-depth: 0
 
       - uses: actions/setup-node@v4
@@ -29,6 +28,9 @@ jobs:
       # Each script ships its own tests; run them before trusting either.
       - name: Version script self-test
         run: node scripts/version.mjs --self-test
+
+      - name: Changes script self-test
+        run: node scripts/changes.mjs --self-test
 
       - name: Spec validator self-test
         run: node plugins/cm-agent/skills/writing-publish-specs/scripts/validate-spec.mjs --self-test
@@ -48,17 +50,19 @@ jobs:
       - name: Template sample renderer self-test
         run: node plugins/cm-agent/skills/building-site-templates/scripts/render-sample.mjs --self-test
 
-  version:
+  changes:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
+          # --check runs git merge-base and reads files at it, which needs
+          # real history.
           fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
           node-version: 20
 
-      - name: Plugins changed in this PR must be bumped
-        run: node scripts/version.mjs --check-bumped "${{ github.event.pull_request.base.sha }}"
+      - name: Shipped changes need a change file; versions move only in a release
+        run: node scripts/changes.mjs --check "${{ github.event.pull_request.base.sha }}"

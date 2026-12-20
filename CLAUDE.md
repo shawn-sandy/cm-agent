@@ -25,9 +25,10 @@ There is no `package.json`, no lockfile, and no task runner. `npm test`,
 ```bash
 claude plugin validate . --strict                     # primary gate
 npx skills add ./ -l                                  # dry-run install list
-node scripts/version.mjs --self-test                  # 29 cases
+node scripts/version.mjs --self-test                  # 19 cases
+node scripts/changes.mjs --self-test                  # change files and the PR guard
 node plugins/cm-agent/skills/writing-publish-specs/scripts/validate-spec.mjs --self-test  # 11 cases
-node scripts/version.mjs --check-bumped origin/main   # the PR version guard
+node scripts/changes.mjs --check origin/main          # the PR change-file guard
 ```
 
 Run all of them before opening a pull request; CI runs the same set. Use the
@@ -38,13 +39,24 @@ import; nothing in this repo can resolve one.
 
 ## Versioning
 
-Never hand-edit a version. Use:
+Feature branches never edit a version or `CHANGELOG.md`. A pull request that
+changes anything under `plugins/` or `.claude-plugin/marketplace.json` adds one
+new file, `.changes/<slug>.md`:
 
-```bash
-node scripts/version.mjs <plugin> <major|minor|patch|X.Y.Z>
+```markdown
+---
+cm-agent: minor
+---
+
+### Added
+
+- `my-skill` skill: what it does, in one line.
 ```
 
-The plugin version is the same string in two files, and one of those files also
+Versions move only in a release (see Releasing), through
+`node scripts/changes.mjs release`, which calls `scripts/version.mjs`. Never
+hand-edit a version; `node scripts/version.mjs <plugin> <step>` is also the fix
+for drift. The plugin version is the same string in two files, and one of those files also
 holds the catalog version as the same string — a find-and-replace hits the wrong
 one.
 
@@ -61,11 +73,8 @@ Semver policy here is stricter than the default reading: adding a skill is
 **minor**; rewriting, renaming, or removing an existing skill is **major**
 (installed agents route on skill descriptions, so changing one changes behavior
 for everyone who already has it); wording, reference, and script fixes are
-**patch**. Versions only move forward.
-
-An explicit `X.Y.Z` names the *plugin's* version — the catalog then takes a patch
-bump, not that value. After any bump, add a `CHANGELOG.md` entry (Keep a
-Changelog format), then validate.
+**patch**. Versions only move forward. The release step writes the
+`CHANGELOG.md` section from the change files.
 
 ## Skill conventions
 
@@ -111,13 +120,26 @@ and a `version` identical to the one in `plugin.json`.
   JavaScript single-quoted, 2-space indent, semicolons.
 - CI does not lint `SKILL.md` frontmatter. `claude plugin validate --strict`
   passes a `SKILL.md` with an empty or missing `name`. Check it yourself.
-- The version CI job checks that a version moved, not that it moved by the right
-  amount. Major-versus-minor is still a judgment call.
-- Any CI checkout needs `fetch-depth: 0` — `--check-bumped` runs `git merge-base`
-  and fails on a shallow clone.
+- The `changes` CI job checks that a change file exists, not that its level is
+  right. Major-versus-minor is still a judgment call. No status check is
+  required on `main`, so the job is advisory.
+- Any CI checkout needs `fetch-depth: 0` — `changes.mjs --check` runs
+  `git merge-base` and fails on a shallow clone.
 
 ## Releasing
 
 Merging to `main` is what ships: both `/plugin marketplace add` and
-`npx skills add` read the default branch. Tags (`git tag -a v0.2.0`) are for
-humans reading history only.
+`npx skills add` read the default branch. Release by hand, the same day as the
+merges it covers:
+
+```bash
+git switch -c release/next origin/main
+node scripts/changes.mjs release
+claude plugin validate . --strict
+git commit -am "release: cm-agent <version>"   # then open a pull request
+```
+
+If a change file reaches `main` after the release branch was cut, the release
+fails its check; recut the branch from `main` rather than running `release`
+again, which would bump twice. Tags (`git tag -a v0.2.0`) are for humans reading
+history only.
