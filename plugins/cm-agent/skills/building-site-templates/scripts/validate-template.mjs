@@ -70,15 +70,17 @@ export function isAllowedFontHref(raw) {
 
 // Absolute or protocol-relative URLs written anywhere, wrapped in url() or not (image-set, @import).
 // data: URIs are blanked first, since base64 may contain "//".
-// Strings are read left to right and paired as CSS pairs them (a string ends at its
-// quote or a newline), so a quote inside one string cannot hide the next. A string
+// Comments and strings are read left to right as CSS reads them (a string ends at its
+// quote or a newline; a comment is dropped), so a quote inside a comment or another
+// string cannot hide the next. A string
 // that opens with a scheme counts, slashes or not: "https:host/x" loads from host
 // when the page's own scheme differs. data: strings and tokens are skipped whole.
 // schemeStrings: false skips that string check, for HTML whose attribute values
 // (meta names) look like schemes; its CSS has already passed with it on.
 export function absoluteUrls(text, { schemeStrings = true } = {}) {
   const found = [];
-  for (const [tok] of text.matchAll(/"[^"\n]*"|'[^'\n]*'|[^"']+|["']/g)) {
+  for (const [tok] of text.matchAll(/\/\*[\s\S]*?\*\/|"[^"\n]*"|'[^'\n]*'|(?:[^"'/]|\/(?!\*))+|["'/]/g)) {
+    if (tok.startsWith('/*')) continue;
     const quoted = tok.length > 1 && (tok[0] === '"' || tok[0] === "'");
     let body = quoted ? tok.slice(1, -1).trim() : tok;
     if (quoted) {
@@ -376,6 +378,8 @@ function selfTest() {
   check('scheme without slashes', f, 'components.css: "https:evil.example/x.png" is outside');
   f = clone(); f['components.css'] += '\n.cm-quote::before { content: \'x "data:\'; background-image: image-set(\'https:evil.example/y.png\' 1x); } .cm-list::before { content: "z"; }\n';
   check('mis-paired data: quote', f, 'components.css: "https:evil.example/y.png" is outside');
+  f = clone(); f['components.css'] += "\n.cm-quote { /* ' */ background-image: image-set('https:evil.example/z.png' 1x); /* ' */ }\n";
+  check('quote inside a comment', f, 'components.css: "https:evil.example/z.png" is outside');
   f = clone(); f['tokens.css'] += '\n@font-face { font-family: Z; src: url(data:font/woff2;base64,AAAA//8AAA==); }\n';
   check('data: font with // in base64 is fine', f, null, null);
   f = clone(); f['template.json'] = JSON.stringify({ version: 1, fonts: [{ family: 'X', href: 'data:text/css,fonts.googleapis.com{}' }] });
@@ -417,7 +421,7 @@ function selfTest() {
     console.error(`\n${failures.length} self-test failure(s).`);
     return 1;
   }
-  console.log('OK    self-test passed (32 cases, plus the sample contract check).');
+  console.log('OK    self-test passed (33 cases, plus the sample contract check).');
   return 0;
 }
 

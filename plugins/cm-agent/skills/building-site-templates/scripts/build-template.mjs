@@ -45,13 +45,20 @@ const OVERRIDE_SELECTOR = {
 const split = (stack) => stack.split(',').map((s) => s.trim()).filter(Boolean);
 const unquote = (s) => s.replace(/^['"]|['"]$/g, '');
 
-/** rgb()/rgba() -> #rrggbb. Transparent -> null. Anything else is returned unchanged. */
-export function toHex(value) {
+/**
+ * rgb()/rgba() -> #rrggbb. Transparent -> null. Anything else is returned unchanged.
+ * Partial alpha is composited over `over` (#rrggbb), so faint text stays faint and
+ * contrast is measured on what the reader sees.
+ */
+export function toHex(value, over = '#ffffff') {
   if (typeof value !== 'string') return null;
-  const m = value.match(/^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)(?:[\s,/]+([\d.]+))?\s*\)$/);
+  const m = value.match(/^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)(?:[\s,/]+([\d.]+)(%?))?\s*\)$/);
   if (!m) return value === 'transparent' ? null : value;
-  if (m[4] !== undefined && Number(m[4]) === 0) return null;
-  return `#${[m[1], m[2], m[3]].map((n) => Number(n).toString(16).padStart(2, '0')).join('')}`;
+  const a = m[4] === undefined ? 1 : Number(m[4]) / (m[5] ? 100 : 1);
+  if (a === 0) return null;
+  const base = [1, 3, 5].map((i) => parseInt(over.slice(i, i + 2), 16));
+  return `#${[m[1], m[2], m[3]].map((n, i) => Math.round(Math.min(a, 1) * Number(n) + (1 - Math.min(a, 1)) * base[i])
+    .toString(16).padStart(2, '0')).join('')}`;
 }
 
 /** Makes sure a font stack ends in a generic family, guessing one from the first name. */
@@ -74,7 +81,7 @@ function googleFamilies(href) {
 
 const px = (v) => (typeof v === 'string' && v.endsWith('px') ? parseFloat(v) : NaN);
 const isNone = (style) => !style || style === 'none' || style === 'hidden';
-const border = (w, s, c) => (isNone(s) || px(w) === 0 ? null : `${w} ${s} ${toHex(c)}`);
+const border = (w, s, hex) => (isNone(s) || px(w) === 0 ? null : `${w} ${s} ${hex}`);
 const box = (r, ...sides) => {
   const vals = sides.map((s) => r[s]);
   return vals.every((v) => v === '0px') ? null : vals.join(' ');
@@ -86,12 +93,15 @@ export function fromWebsite(extract) {
   const r = extract.roles ?? {};
   const head = r.h2 ?? r.h1 ?? r.h3;
   const t = {};
-  t.text = toHex(c.color);
+  // The paragraph's own typography wins over the container's: that is the article text.
+  const p = r.paragraph ?? {};
   t.background = toHex(c.backgroundColor);
-  t.link = toHex(r.link?.color);
-  t.accent = toHex(r.button?.backgroundColor);
-  if (r.divider && !isNone(r.divider.borderTopStyle)) t.rule = toHex(r.divider.borderTopColor);
-  t['font-body'] = c.fontFamily;
+  const col = (v) => toHex(v, t.background ?? '#ffffff');
+  t.text = col(p.color ?? c.color);
+  t.link = col(r.link?.color);
+  t.accent = col(r.button?.backgroundColor);
+  if (r.divider && !isNone(r.divider.borderTopStyle)) t.rule = col(r.divider.borderTopColor);
+  t['font-body'] = p.fontFamily ?? c.fontFamily;
   t['font-heading'] = head?.fontFamily;
   t['size-body'] = r.paragraph?.fontSize ?? c.fontSize;
   for (const h of ['h1', 'h2', 'h3']) t[`size-${h}`] = r[h]?.fontSize;
@@ -101,11 +111,11 @@ export function fromWebsite(extract) {
   else if (c.contentWidth) t['content-width'] = `${c.contentWidth}px`;
   const space = Math.max(px(r.paragraph?.marginBottom) || 0, px(r.paragraph?.marginTop) || 0);
   if (space > 0) t['block-space'] = `${space}px`;
-  t.heading = toHex(head?.color);
-  t.muted = toHex(r.caption?.color);
-  t['on-accent'] = t.accent ? toHex(r.button?.color) : undefined;
+  t.heading = col(head?.color);
+  t.muted = col(r.caption?.color);
+  t['on-accent'] = t.accent ? col(r.button?.color) : undefined;
   t['font-mono'] = r.code?.fontFamily;
-  t['code-background'] = toHex(r.code?.backgroundColor);
+  t['code-background'] = col(r.code?.backgroundColor);
   t['size-small'] = r.caption?.fontSize;
   if (r.image && r.image.borderRadius !== '0px') t.radius = r.image.borderRadius;
 
@@ -122,14 +132,14 @@ export function fromWebsite(extract) {
   if (r.link) set('link', 'text-decoration-line', r.link.textDecorationLine);
   if (r.list) set('list', 'padding-left', r.list.paddingLeft);
   if (r.quote) {
-    set('quote', 'border-left', border(r.quote.borderLeftWidth, r.quote.borderLeftStyle, r.quote.borderLeftColor));
+    set('quote', 'border-left', border(r.quote.borderLeftWidth, r.quote.borderLeftStyle, col(r.quote.borderLeftColor)));
     set('quote', 'padding', box(r.quote, 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'));
     set('quote', 'font-style', r.quote.fontStyle);
-    set('quote', 'color', toHex(r.quote.color));
+    set('quote', 'color', col(r.quote.color));
   }
   if (r.callout) {
-    set('callout', 'background-color', toHex(r.callout.backgroundColor));
-    set('callout', 'border-left', border(r.callout.borderLeftWidth, r.callout.borderLeftStyle, r.callout.borderLeftColor));
+    set('callout', 'background-color', col(r.callout.backgroundColor));
+    set('callout', 'border-left', border(r.callout.borderLeftWidth, r.callout.borderLeftStyle, col(r.callout.borderLeftColor)));
     set('callout', 'padding', box(r.callout, 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'));
     set('callout', 'border-radius', r.callout.borderRadius === '0px' ? null : r.callout.borderRadius);
   }
@@ -380,6 +390,17 @@ function selfTest() {
 
   // 7. Transparent backgrounds never become a colour, and bad input is refused.
   expect('transparent is null', toHex('rgba(0, 0, 0, 0)') === null && toHex('rgb(255, 0, 170)') === '#ff00aa');
+  expect('partial alpha composited', toHex('rgba(0, 0, 0, 0.5)', '#ffffff') === '#808080');
+  const faint = fromWebsite({
+    container: { color: 'rgba(0, 0, 0, 0.1)', backgroundColor: 'rgb(255, 255, 255)', fontFamily: 'Arial, sans-serif' },
+    roles: {},
+  });
+  expect('faint text kept faint', faint.tokens.text === '#e6e6e6');
+  const para = fromWebsite({
+    container: { color: 'rgb(0, 0, 0)', backgroundColor: 'rgb(255, 255, 255)', fontFamily: 'Arial, sans-serif' },
+    roles: { paragraph: { color: 'rgb(43, 43, 43)', fontFamily: 'Merriweather, serif', fontSize: '18px' } },
+  });
+  expect('paragraph typography wins', para.tokens['font-body'] === 'Merriweather, serif' && para.tokens.text === '#2b2b2b');
   let threw = false;
   try { buildTemplate({ hello: 1 }, opts); } catch { threw = true; }
   expect('unknown input refused', threw);
@@ -413,7 +434,7 @@ function selfTest() {
     console.error(`\n${failures.length} self-test failure(s).`);
     return 1;
   }
-  console.log('OK    self-test passed (12 cases).');
+  console.log('OK    self-test passed (15 cases).');
   return 0;
 }
 
