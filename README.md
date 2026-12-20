@@ -45,9 +45,9 @@ on its own.
 
 | Skill                   | Does                                                                        | Produces                                             |
 | ----------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------- |
-| `detecting-cms`         | Inspects dependencies, config files, content directories, and env var names | A report: CMS, content locations, transport, auth    |
+| `detecting-cms`         | Inspects dependencies, config files, content directories, and env var names; reads Astro and Hugo schemas | A report: CMS, content locations, transport, auth    |
 | `writing-publish-specs` | Turns that report into a spec and validates it                              | `cms-publish.json` at the project root               |
-| `publishing-content`    | Maps a draft onto the spec, dry-runs, confirms, publishes                   | Published content, plus its URL or ID                |
+| `publishing-content`    | Maps a draft onto the spec, dry-runs, confirms, publishes; connector guides for WordPress, Strapi, Contentful and Drupal | Published content, plus its URL or ID                |
 | `humanize-text`         | Scans a draft for AI writing tells and rewrites them out                    | Humanized text, plus a `HUMANIZE REPORT` of findings |
 | `voice-guide-interview` | Guides a user from admired writers to a finished voice guide                | A completed voice guide                              |
 | `writing-in-a-saved-voice` | Drafts and rewrites content from a saved voice guide in `voice/`         | A draft that follows the chosen voice guide          |
@@ -123,7 +123,9 @@ cm-agent/
         └── skills/
             ├── detecting-cms/
             │   ├── SKILL.md
-            │   └── references/detection-signals.md
+            │   └── references/
+            │       ├── detection-signals.md
+            │       └── static-schemas.md
             ├── writing-publish-specs/
             │   ├── SKILL.md
             │   ├── references/spec-format.md
@@ -131,7 +133,12 @@ cm-agent/
             │   └── assets/publish.spec.example.json
             ├── publishing-content/
             │   ├── SKILL.md
-            │   └── references/publish-transports.md
+            │   └── references/
+            │       ├── publish-transports.md
+            │       ├── wordpress.md
+            │       ├── strapi.md
+            │       ├── contentful.md
+            │       └── drupal.md
             └── humanize-text/
                 ├── SKILL.md
                 └── references/ai-writing-signs.md

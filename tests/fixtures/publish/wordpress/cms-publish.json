@@ -1,0 +1,23 @@
+{
+  "cms": "wordpress",
+  "transport": { "type": "rest", "baseUrl": "https://example.com/wp-json/wp/v2" },
+  "auth": { "type": "basic", "envVars": ["WP_URL", "WP_USER", "WP_APP_PASSWORD"] },
+  "contentTypes": [
+    {
+      "name": "posts",
+      "resource": "posts",
+      "slug": { "source": "title", "strategy": "kebab-case" },
+      "fields": [
+        { "name": "title", "type": "string", "required": true },
+        { "name": "slug", "type": "string", "required": false, "description": "Also the lookup key: GET /posts?slug= finds an existing post to update." },
+        { "name": "content", "type": "richtext", "required": true, "description": "HTML converted from the Markdown body." },
+        { "name": "excerpt", "type": "text", "required": false },
+        { "name": "status", "type": "string", "required": false, "default": "draft", "enum": ["draft", "pending", "private", "future", "publish"] },
+        { "name": "categories", "type": "array", "required": false, "items": "number", "description": "Term IDs resolved from names against /categories." },
+        { "name": "tags", "type": "array", "required": false, "items": "number", "description": "Term IDs resolved from names against /tags." },
+        { "name": "featured_media", "type": "image", "required": false, "description": "Media ID returned by POST /media." }
+      ]
+    }
+  ],
+  "notes": "Test fixture for the shared draft at tests/fixtures/publish/draft.md. The site root comes from WP_URL; baseUrl is the example.com placeholder. Draft frontmatter maps as featuredImage -> featured_media and featuredImageAlt -> the media item's alt_text. Connector guide: publishing-content/references/wordpress.md."
+}

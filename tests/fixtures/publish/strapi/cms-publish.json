@@ -1,0 +1,23 @@
+{
+  "cms": "strapi",
+  "cmsVersion": "5",
+  "transport": { "type": "rest", "baseUrl": "http://localhost:1337/api" },
+  "auth": { "type": "token", "envVars": ["STRAPI_URL", "STRAPI_API_TOKEN"] },
+  "contentTypes": [
+    {
+      "name": "posts",
+      "resource": "posts",
+      "slug": { "source": "title", "strategy": "kebab-case" },
+      "fields": [
+        { "name": "title", "type": "string", "required": true },
+        { "name": "slug", "type": "string", "required": true, "description": "uid attribute, targetField title" },
+        { "name": "excerpt", "type": "text", "required": false },
+        { "name": "content", "type": "richtext", "required": true, "description": "blocks" },
+        { "name": "cover", "type": "image", "required": false, "description": "media, single, images; send the uploaded file id" },
+        { "name": "categories", "type": "reference", "required": false, "to": "categories" },
+        { "name": "tags", "type": "reference", "required": false, "to": "tags" }
+      ]
+    }
+  ],
+  "notes": "Strapi 5 REST with Draft and Publish on. Send ?status=draft on every POST and PUT: the REST API publishes by default. Find by filters[slug][$eq] with status=draft before writing; update by documentId. Schema: src/api/post/content-types/post/schema.json."
+}

@@ -4,7 +4,7 @@ description: Identifies which CMS or content system a project publishes to by in
 license: MIT
 metadata:
   author: shawn-sandy
-  version: "0.1.0"
+  version: "0.2.0"
 allowed-tools: Read Glob Grep Bash(ls:*) Bash(cat:*) Bash(jq:*)
 ---
 
@@ -23,7 +23,7 @@ Detection answers four questions. Everything downstream depends on them:
 Detection Progress:
 - [ ] Step 1: Read the dependency manifest
 - [ ] Step 2: Look for config files
-- [ ] Step 3: Locate content directories
+- [ ] Step 3: Read the schema, then the content directories
 - [ ] Step 4: Check environment variables
 - [ ] Step 5: Resolve conflicts and report
 ```
@@ -32,7 +32,15 @@ Detection Progress:
 
 **Step 2 — Look for config files.** A config file confirms a dependency is actually wired up rather than left over. `astro.config.mjs`, `sanity.config.ts`, `payload.config.ts`, `wp-config.php`, `config.toml`, `_config.yml`.
 
-**Step 3 — Locate content directories.** `src/content/`, `content/`, `_posts/`, `posts/`. Read two or three existing files. Their frontmatter is the real field list — more accurate than any schema you infer from config.
+**Step 3 — Read the schema, then the content directories.** If the project
+declares its fields, that declaration is the field list: Astro's
+`src/content.config.ts` (v5) or `src/content/config.ts` (v4), a Hugo archetype
+in `archetypes/`, or a headless CMS's schema files. Take each field's type and
+required flag from it, including fields no existing file uses, following
+[references/static-schemas.md](references/static-schemas.md). Then find the
+content directories (`src/content/`, `content/`, `_posts/`, `posts/`) and read
+two or three files to confirm the path and format. Only when there is no schema
+at all, take the field list from their frontmatter and say so in the report.
 
 **Step 4 — Check environment variables.** Read `.env.example`, `.env.local`, `.env`, and CI config. **Report variable names only. Never read, echo, or copy a secret value.**
 
@@ -62,8 +70,8 @@ Projects often carry more than one signal — an Astro site that also has a Cont
 - `src/content/blog/` — 24 .mdx files, last commit 2026-08-19
 
 **Content types**
-| Name | Path | Format | Fields (from existing frontmatter) |
-|------|------|--------|-------------------------------------|
+| Name | Path | Format | Fields (from `src/content.config.ts`) |
+|------|------|--------|----------------------------------------|
 | blog | src/content/blog | mdx | title, description, pubDate, tags, draft |
 | authors | src/content/authors | md | name, bio, avatar |
 

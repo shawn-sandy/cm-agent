@@ -1,0 +1,32 @@
+{
+  "cms": "contentful",
+  "cmsVersion": "cma-v1",
+  "transport": {
+    "type": "rest",
+    "baseUrl": "https://api.contentful.com/spaces/{CONTENTFUL_SPACE_ID}/environments/{CONTENTFUL_ENVIRONMENT}",
+    "uploadBaseUrl": "https://upload.contentful.com/spaces/{CONTENTFUL_SPACE_ID}/environments/{CONTENTFUL_ENVIRONMENT}",
+    "contentTypeHeader": "application/vnd.contentful.management.v1+json",
+    "locale": "en-US"
+  },
+  "auth": {
+    "type": "token",
+    "envVars": ["CONTENTFUL_SPACE_ID", "CONTENTFUL_ENVIRONMENT", "CONTENTFUL_MANAGEMENT_TOKEN"]
+  },
+  "contentTypes": [
+    {
+      "name": "blog-post",
+      "resource": "entries",
+      "contentTypeId": "blogPost",
+      "fields": [
+        { "name": "title", "type": "string", "required": true, "description": "Symbol" },
+        { "name": "slug", "type": "string", "required": true, "description": "Symbol; the field the slug lookup queries" },
+        { "name": "excerpt", "type": "text", "required": false, "description": "Text (Long text)" },
+        { "name": "body", "type": "richtext", "required": true, "description": "RichText; Markdown converted to a Rich Text document" },
+        { "name": "featuredImage", "type": "image", "required": false, "description": "Link to an Asset" },
+        { "name": "categories", "type": "array", "required": false, "items": "string", "description": "Array of Symbol" },
+        { "name": "tags", "type": "array", "required": false, "items": "string", "description": "Array of Symbol" }
+      ]
+    }
+  ],
+  "notes": "Contentful Content Management API v1 over plain HTTP. Placeholders in braces are filled from the env vars of the same name at request time; never write their values here. Entries are created unpublished; publishing is PUT {baseUrl}/entries/{id}/published, a separate, separately confirmed step. Guide: publishing-content/references/contentful.md."
+}

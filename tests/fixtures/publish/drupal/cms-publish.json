@@ -1,0 +1,25 @@
+{
+  "cms": "drupal",
+  "cmsVersion": "11",
+  "transport": {
+    "type": "rest",
+    "baseUrl": "https://example.com/jsonapi",
+    "contentType": "application/vnd.api+json"
+  },
+  "auth": { "type": "basic", "envVars": ["DRUPAL_USER", "DRUPAL_PASSWORD"] },
+  "contentTypes": [
+    {
+      "name": "article",
+      "resource": "node/article",
+      "fields": [
+        { "name": "title", "type": "string", "required": true },
+        { "name": "body", "type": "richtext", "required": true, "description": "Sent as { value, format, summary }; value is HTML, summary takes the draft's excerpt." },
+        { "name": "field_slug", "type": "string", "required": true, "description": "A plain text field added to the article type; the create-or-update lookup filters on it." },
+        { "name": "status", "type": "boolean", "required": false, "default": false },
+        { "name": "field_tags", "type": "array", "required": false, "items": "reference", "to": "taxonomy_term--tags", "description": "Relationship to taxonomy terms by UUID." },
+        { "name": "field_image", "type": "image", "required": false, "description": "Relationship to a file--file by UUID, with alt in meta." }
+      ]
+    }
+  ],
+  "notes": "Drupal 11 core JSON:API. The base URL is DRUPAL_URL plus /jsonapi; read-only mode must be off at /admin/config/services/jsonapi. Basic Auth (core basic_auth module) is for local test instances; in production switch auth to { \"type\": \"oauth\", \"envVars\": [\"DRUPAL_TOKEN\"] } with a Simple OAuth token. Nodes are created with status false. JSON:API cannot filter on the path alias, so field_slug is the lookup key."
+}

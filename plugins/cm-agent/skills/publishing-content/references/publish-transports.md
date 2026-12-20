@@ -49,7 +49,9 @@ Auth by `auth.type`:
 
 The response carries the new record's ID and usually its public URL. Keep both for step 7.
 
-**WordPress specifics.** `status` defaults to `draft` and that is the safe default — publishing live requires `"status": "publish"` and a separate confirmation. `content` and `excerpt` are rendered objects on read but plain strings on write. Category and tag fields take term IDs, not names; resolve names to IDs against `/categories` and `/tags` first.
+WordPress, Strapi, Contentful and Drupal each have a connector guide listed in
+the skill's step 4. Follow that guide instead of these general notes when one
+exists for the target CMS.
 
 ## sdk
 
@@ -57,7 +59,7 @@ A first-party client library performs the write. Use the package named in `trans
 
 Check it is installed before writing any code — `node -e "require.resolve('@sanity/client')"`. If it is missing, say so and stop. Do not install a package into the user's project without asking.
 
-Sanity: `client.create(doc)` where `doc._type` is the content type's `resource`. Contentful: `environment.createEntry(type, { fields })`, and note that entries are created unpublished — `entry.publish()` is a second, separately confirmed step. Payload local API: `payload.create({ collection, data })`.
+Sanity: `client.create(doc)` where `doc._type` is the content type's `resource`. Contentful is published over its HTTP API rather than an SDK; use its connector guide. Payload local API: `payload.create({ collection, data })`.
 
 ## cli
 
