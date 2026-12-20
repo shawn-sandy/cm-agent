@@ -138,7 +138,7 @@ A person running cm-agent in a project that publishes to WordPress, Strapi, Cont
 
 ### Lane: lead (after: shared-draft, wordpress, strapi, contentful, drupal, publish-flow, static-schemas)
 
-10. Run `node scripts/version.mjs cm-agent minor`, add a `CHANGELOG.md` entry under a new version heading, and mention the four connectors and schema reading in the README skill table. Why: moves "ship gates pass"; projects that installed the plugin pick up the change only when its version moves. Verify: all five commands in CLAUDE.md pass, including `node scripts/version.mjs --check-bumped origin/main`.
+10. [x] Run `node scripts/version.mjs cm-agent minor`, add a `CHANGELOG.md` entry under a new version heading, and mention the four connectors and schema reading in the README skill table. Why: moves "ship gates pass"; projects that installed the plugin pick up the change only when its version moves. Verify: all five commands in CLAUDE.md pass, including `node scripts/version.mjs --check-bumped origin/main`.
 
 ## Acceptance Criteria
 
@@ -148,7 +148,7 @@ A person running cm-agent in a project that publishes to WordPress, Strapi, Cont
 - [ ] Nothing goes live without the second confirmation: a run that never says yes to live leaves the entry as a draft (WordPress `draft`, Strapi unpublished, Contentful unpublished, Drupal `status: false`).
 - [ ] On `tests/fixtures/astro-v5/`, `detecting-cms` reports every field declared in `src/content.config.ts`, including one no post uses, with the declared type and required flag.
 - [ ] On `tests/fixtures/hugo/`, `detecting-cms` reports the archetype's fields at medium confidence, and a spec written from either report passes `validate-spec.mjs`.
-- [ ] Ship gates pass: `claude plugin validate . --strict`, `npx skills add ./ -l`, both `--self-test` runs and `node scripts/version.mjs --check-bumped origin/main` exit 0.
+- [x] Ship gates pass: `claude plugin validate . --strict`, `npx skills add ./ -l`, both `--self-test` runs and `node scripts/version.mjs --check-bumped origin/main` exit 0.
 
 ## Verification
 
