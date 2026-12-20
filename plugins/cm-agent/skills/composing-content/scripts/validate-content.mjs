@@ -183,9 +183,18 @@ export function checkOutput(output, target) {
     if (!fm) errors.push('output: must start with frontmatter between --- lines.');
     else if (!/^title:/m.test(fm[1])) errors.push('output: the frontmatter has no title.');
     const body = fm ? output.slice(fm[0].length) : output;
-    const fences = body.match(/^(`{3,}|~{3,})/gm) || [];
-    if (fences.length % 2) errors.push('output: a code fence is never closed.');
-    const outsideCode = body.replace(/^(`{3,}|~{3,})[\s\S]*?^\1[^\n]*$/gm, '').replace(/(`+)[^\n]*?\1/g, '');
+    // A fence closes only on a line of the same character, at least as long, with nothing after it.
+    let fence = null;
+    const prose = [];
+    for (const line of body.split('\n')) {
+      const mark = /^(`{3,}|~{3,})(.*)$/.exec(line);
+      if (!fence) {
+        if (mark) fence = mark[1];
+        else prose.push(line);
+      } else if (mark && mark[1][0] === fence[0] && mark[1].length >= fence.length && !mark[2].trim()) fence = null;
+    }
+    if (fence) errors.push('output: a code fence is never closed.');
+    const outsideCode = prose.join('\n').replace(/(`+)[^\n]*?\1/g, '');
     if (/(?<!\\)<!--/.test(outsideCode)) errors.push('output: contains an HTML comment, which MDX cannot parse. Use {/* … */} instead.');
   }
   return errors;
@@ -272,6 +281,9 @@ function selfTest() {
   run('output: unclosed block', checkOutput('<!-- wp:paragraph -->\n<p>x</p>', 'wordpress'), 'output: wp:paragraph is never closed');
   run('output: bad attributes', checkOutput('<!-- wp:image {"id":} -->\n<!-- /wp:image -->', 'wordpress'), 'output: the wp:image comment has attributes that are not JSON');
   run('output: MDX passes', checkOutput('---\ntitle: "T"\n---\n\nHello\n\n```js\n<!-- fine in code -->\n```\n', 'astro'), null);
+  run('output: a tilde line inside a backtick fence is not a fence', checkOutput('---\ntitle: "T"\n---\n\n```\na\n~~~\n<!-- in code -->\n```\n', 'astro'), null);
+  run('output: a longer fence holds a shorter one', checkOutput('---\ntitle: "T"\n---\n\n````\n```\nx\n```\n````\n', 'astro'), null);
+  run('output: an unclosed fence is still caught', checkOutput('---\ntitle: "T"\n---\n\n```\na\n~~~\n', 'astro'), 'output: a code fence is never closed');
   run('output: MDX without frontmatter', checkOutput('Hello\n', 'astro'), 'output: must start with frontmatter');
   run('output: MDX with an HTML comment', checkOutput('---\ntitle: "T"\n---\n\n<!-- no -->\n', 'astro'), 'output: contains an HTML comment');
 

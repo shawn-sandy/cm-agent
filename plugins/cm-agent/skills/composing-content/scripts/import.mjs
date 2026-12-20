@@ -57,6 +57,8 @@ function frontmatterValue(raw) {
   return text.replace(/^'(.*)'$/, '$1');
 }
 
+// True when a line holds JSX, an expression or HTML outside code spans and escapes.
+const hasMdx = (line) => /<[A-Za-z/!]|[{}]/.test(line.replace(/(`+)[\s\S]+?\1|\\.|<br\s*\/?>/g, ''));
 const IMAGE_LINE = /^!\[([^\]]*)\]\((\S+?)\)$/;
 const LIST_LINE = /^([-*+]|\d+[.)])\s+(.*)$/;
 const imageFields = (m) => (m[1] ? { src: m[2], alt: mdToInlineText(m[1]) } : { src: m[2], decorative: true });
@@ -105,9 +107,14 @@ export function importMarkdown(source, components = loadComponents()) {
       continue;
     }
     let end = i;
-    // A bullet or "1." line ends a paragraph even with no blank line before it.
+    // These end a paragraph even with no blank line before them: a heading, a fence, a quote,
+    // and a bullet or "1." line. A heading is always a chunk of its own.
+    const isHeading = (l) => /^#{1,6}\s/.test(l);
     const startsList = (l) => /^([-*+]|1[.)])\s+\S/.test(l);
-    while (end < lines.length && lines[end].trim() && !(end > i && startsList(lines[end]) && !LIST_LINE.test(lines[i]) && !/^[>|<]/.test(lines[i]))) end++;
+    const interrupts = (l) => isHeading(l) || /^(`{3,}|~{3,})/.test(l)
+      || (/^>/.test(l) && !/^>/.test(lines[i]))
+      || (startsList(l) && !LIST_LINE.test(lines[i]) && !/^[>|<]/.test(lines[i]));
+    while (end < lines.length && lines[end].trim() && !(end > i && (isHeading(lines[i]) || interrupts(lines[end])))) end++;
     let chunk = lines.slice(i, end);
     i = end;
 
@@ -118,7 +125,10 @@ export function importMarkdown(source, components = loadComponents()) {
     }
 
     const heading = chunk.length === 1 && /^(#{1,6})\s+(.*?)\s*#*$/.exec(chunk[0]);
-    if (heading) {
+    if (!/^(<|import\s|export\s|\||\{)/.test(chunk[0]) && chunk.some(hasMdx)) {
+      // Inline JSX, expressions and HTML cannot live in an inline field: kept exactly as written.
+      raw(chunk);
+    } else if (heading) {
       if (heading[1].length === 1 && !title) { title = mdToInlineText(heading[2]); continue; }
       blocks.push({ type: 'heading', fields: { text: mdToInline(heading[2]), level: Math.min(4, Math.max(2, heading[1].length)) } });
     } else if (chunk.length === 1 && /^(-{3,}|\*{3,}|_{3,})$/.test(chunk[0].trim())) {
@@ -229,18 +239,20 @@ function fromBlock(block, components) {
       const paragraphs = [...inner.matchAll(/<p>([\s\S]*?)<\/p>/g)];
       if (!only(attrs, []) || paragraphs.length !== 1) return null;
       const cite = /<cite>([\s\S]*?)<\/cite>/.exec(inner);
+      if (!inlineOnly(paragraphs[0][1]) || (cite && !inlineOnly(cite[1]))) return null;
       return { type: 'quote', fields: { text: paragraphs[0][1], ...(cite ? { cite: cite[1] } : {}) } };
     }
     case 'pullquote': {
       const paragraphs = [...inner.matchAll(/<p>([\s\S]*?)<\/p>/g)];
       if (!only(attrs, []) || paragraphs.length !== 1) return null;
       const cite = /<cite>([\s\S]*?)<\/cite>/.exec(inner);
+      if (!inlineOnly(paragraphs[0][1]) || (cite && !inlineOnly(cite[1]))) return null;
       return { type: 'quote', fields: { text: paragraphs[0][1], ...(cite ? { cite: cite[1] } : {}), style: 'pull' } };
     }
     case 'group': {
       const tone = /^is-style-callout is-callout-(note|tip|warning)$/.exec(attrs.className || '');
       const paragraphs = [...inner.matchAll(/<p>([\s\S]*?)<\/p>/g)];
-      return tone && only(attrs, ['className']) && paragraphs.length === 1 ? { type: 'callout', fields: { text: paragraphs[0][1], tone: tone[1] } } : null;
+      return tone && only(attrs, ['className']) && paragraphs.length === 1 && inlineOnly(paragraphs[0][1]) ? { type: 'callout', fields: { text: paragraphs[0][1], tone: tone[1] } } : null;
     }
     case 'image': {
       const fields = imageFromBlock(block);
@@ -339,6 +351,17 @@ function selfTest() {
   check('markdown: a list right after a paragraph, setext headings and hard breaks', types(loose) === 'paragraph,list,heading,paragraph' && loose.title === 'Setext Heading' && loose.blocks[2].fields.text === 'Sub' && loose.blocks[3].fields.text === 'line one<br>line two<br>line three', JSON.stringify(loose));
   const styled = importWordPress('<!-- wp:paragraph -->\n<p>Hi <span style="color:red">red</span></p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>A <a href="https://e.com" target="_blank" rel="noopener">link</a></p>\n<!-- /wp:paragraph -->\n\n<!-- wp:heading -->\n<h2 class="wp-block-heading">A <mark>b</mark></h2>\n<!-- /wp:heading -->', { components });
   check('wordpress: markup the inline field cannot hold stays raw', types(styled) === 'html,html,html', types(styled));
+  const tight = importMarkdown('# T\n\n## Heading\nParagraph below.\n\nText\n> quoted\n\nMore\n```js\ncode\n```', components);
+  check('markdown: headings, quotes and fences end a paragraph with no blank line', types(tight) === 'heading,paragraph,paragraph,quote,paragraph,code' && tight.blocks[0].fields.text === 'Heading' && tight.blocks[5].fields.code === 'code', JSON.stringify(tight.blocks));
+  const jsx = importMarkdown('# T\n\nHello <Badge label="New" /> world.\n\nCount {n} here.\n\nSome <span class="x">html</span>.\n\nPlain `<b>` and \\{x\\} and a<br />break.', components);
+  check('markdown: inline JSX, expressions and HTML stay raw', types(jsx) === 'html,html,html,paragraph' && jsx.blocks[0].fields.html === 'Hello <Badge label="New" /> world.', JSON.stringify(jsx.blocks));
+  const marked = (open, close) => `<!-- wp:${open} -->\n${close}\n<!-- /wp:${open.split(' ')[0]} -->`;
+  const rich = importWordPress([
+    marked('quote', '<blockquote class="wp-block-quote"><!-- wp:paragraph -->\n<p>A <mark>red</mark></p>\n<!-- /wp:paragraph --></blockquote>'),
+    marked('pullquote', '<figure class="wp-block-pullquote"><blockquote><p>Slow</p><cite>A <span>n</span></cite></blockquote></figure>'),
+    marked('group {"className":"is-style-callout is-callout-tip"}', '<div class="wp-block-group is-style-callout is-callout-tip"><!-- wp:paragraph -->\n<p>A <mark>tip</mark></p>\n<!-- /wp:paragraph --></div>'),
+  ].join('\n\n'), { components });
+  check('wordpress: quotes and callouts with other markup stay raw', types(rich) === 'html,html,html', types(rich));
   check('markdown: a heading 1 becomes the title when there is none', importMarkdown('# Hello\n\nText', components).title === 'Hello');
   check('markdown: yaml lists and bare scalars are read', JSON.stringify(importMarkdown('---\ntitle: Plain\ntags:\n  - a\n  - b\ndraft: true\n---\nx', components).meta) === '{"tags":["a","b"],"draft":true}');
 
