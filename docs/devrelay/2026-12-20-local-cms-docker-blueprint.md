@@ -1,5 +1,5 @@
 ---
-status: approved
+status: in-progress
 type: feature
 created: 2026-12-20
 ---
@@ -8,7 +8,7 @@ created: 2026-12-20
 
 ## Objective
 
-A person using cm-agent who wants to try publishing without a real site can ask "set up a local WordPress" (or Strapi). They get a running instance in Docker, an API credential created for them, and a `cms-publish.json` pointing at it, then run `publishing-content` against it straight away. When they are finished, one more request tears it all down. Done when: on a machine with Docker, the new `setting-up-local-cms` skill brings up both CMSes from its bundled Compose files, writes the credentials to a git-ignored `.env.local`, writes a `cms-publish.json` that passes `validate-spec.mjs`, and a dry run then a draft publish of `tests/fixtures/publish/draft.md` succeeds against it; and `docker compose down -v` leaves no containers or volumes behind.
+A person using cm-agent who wants to try publishing without a real site can ask "set up a local WordPress" (or Strapi). They get a running instance in Docker, an API credential created for them, and a `cms-publish.json` pointing at it, then run `publishing-content` against it straight away. When they are finished, one more request tears it all down. Done when: on a machine with Docker, the new `cma-setup-docker` skill brings up both CMSes from its bundled Compose files, writes the credentials to a git-ignored `.env.local`, writes a `cms-publish.json` that passes `validate-spec.mjs`, and a dry run then a draft publish of `tests/fixtures/publish/draft.md` succeeds against it; and `docker compose down -v` leaves no containers or volumes behind.
 
 ## Context
 
@@ -28,26 +28,28 @@ A person using cm-agent who wants to try publishing without a real site can ask 
 
 ## Decisions
 
-- A new skill, `setting-up-local-cms`, rather than a section in `publishing-content`, because setting up infrastructure is a different job with its own trigger words ("set up a local WordPress", "spin up a test CMS"). Adding a skill is a minor version bump.
+- A new skill, `cma-setup-docker` (the developer's name for it, 2026-12-20), rather than a section in `publishing-content`, because setting up infrastructure is a different job with its own trigger words ("set up a local WordPress", "spin up a test CMS"). Adding a skill is a minor version bump.
 - One asset folder per CMS (`assets/wordpress/` and `assets/strapi/`), each holding the Compose file, any Dockerfile, and a `bootstrap.sh` that creates the admin user and the API credential.
 - Generated values (database password, admin password, API token or application password) are created at random, written only to `.env.local` in the user's project, and named in `cms-publish.json` by env var name. They are never shown in chat. The skill adds `.env.local` to `.gitignore` when it is missing.
 - After set-up, the skill hands off to `writing-publish-specs` to write `cms-publish.json`, with `baseUrl` on `localhost`.
 - The connector-tests plan's `live-setup.sh` scripts should call these same assets, so set-up logic lives in one place. That is a change to the approved connector-tests blueprint; propose it there once this ships.
 - Build Team builds this: one part per lane, in `after:` order.
+- Default ports are WordPress 8080 and Strapi 1337, overridable per run. Strapi's project folder is `.cm-agent/strapi/` in the user's project, git-ignored, so it survives restarts (developer's decisions, 2026-12-20).
+- The Verify for steps 2, 3 and 4 may be met by running the smoke workflow's own commands against a local Docker daemon. GitHub offers `workflow_dispatch` only for a workflow already on the default branch, so the GitHub run stays as Verification step 1 (developer's decision, 2026-12-20).
 
 ## Files
 
-- plugins/cm-agent/skills/setting-up-local-cms/SKILL.md (new): the set-up, status and teardown loop.
-- plugins/cm-agent/skills/setting-up-local-cms/references/wordpress.md and strapi.md (new): per-CMS notes, versions, and checked facts.
-- plugins/cm-agent/skills/setting-up-local-cms/assets/wordpress/** and assets/strapi/** (new): Compose files, Dockerfile and bootstrap scripts.
+- plugins/cm-agent/skills/cma-setup-docker/SKILL.md (new): the set-up, status and teardown loop.
+- plugins/cm-agent/skills/cma-setup-docker/references/wordpress.md and strapi.md (new): per-CMS notes, versions, and checked facts.
+- plugins/cm-agent/skills/cma-setup-docker/assets/wordpress/** and assets/strapi/** (new): Compose files, Dockerfile and bootstrap scripts.
 - .github/workflows/local-cms-smoke.yml (new): a manual workflow that runs the skill's assets on a GitHub runner.
 - CHANGELOG.md, README.md, plugin.json and marketplace.json through `version.mjs` (modified): lead lane only.
 
 ## Steps
 
-### Lane: skill-core (owns: plugins/cm-agent/skills/setting-up-local-cms/SKILL.md)
+### Lane: skill-core (owns: plugins/cm-agent/skills/cma-setup-docker/SKILL.md)
 
-1. Write `SKILL.md`. Its loop is:
+1. [x] Write `SKILL.md`. Its loop is:
    1. Check Docker and Compose v2 are present.
    2. Ask which CMS (WordPress or Strapi; for Contentful, explain the free test space, and for Drupal, say it is not supported yet) and confirm the port.
    3. Show the exact commands and what they download, and get a yes.
@@ -58,13 +60,13 @@ A person using cm-agent who wants to try publishing without a real site can ask 
 
    It links each `references/<cms>.md` once and follows the repo's frontmatter shape. Why: moves "brings up both CMSes … and `docker compose down -v` leaves no containers or volumes"; this is the loop the user drives. Verify: `claude plugin validate . --strict` passes, the frontmatter `name` matches the folder, and the body stays under 500 lines.
 
-### Lane: wordpress (owns: plugins/cm-agent/skills/setting-up-local-cms/assets/wordpress/**, plugins/cm-agent/skills/setting-up-local-cms/references/wordpress.md; after: skill-core)
+### Lane: wordpress (owns: plugins/cm-agent/skills/cma-setup-docker/assets/wordpress/**, plugins/cm-agent/skills/cma-setup-docker/references/wordpress.md; after: skill-core)
 
-2. Write the WordPress `compose.yaml` (official `wordpress` plus `mariadb` images, port bound to `127.0.0.1`, local environment type set). Write `bootstrap.sh`, which uses the official `wordpress:cli` image to install the site, create an admin, and create an application password into `.env.local` as `WP_URL`, `WP_USER` and `WP_APP_PASSWORD`. Write `references/wordpress.md`. Why: moves the WordPress part of the objective. Verify: in `local-cms-smoke.yml`, the WordPress job comes up, the bootstrap writes `.env.local`, and an authenticated `GET /wp-json/wp/v2/users/me` returns 200.
+2. [x] Write the WordPress `compose.yaml` (official `wordpress` plus `mariadb` images, port bound to `127.0.0.1`, local environment type set). Write `bootstrap.sh`, which uses the official `wordpress:cli` image to install the site, create an admin, and create an application password into `.env.local` as `WP_URL`, `WP_USER` and `WP_APP_PASSWORD`. Write `references/wordpress.md`. Why: moves the WordPress part of the objective. Verify: in `local-cms-smoke.yml`, the WordPress job comes up, the bootstrap writes `.env.local`, and an authenticated `GET /wp-json/wp/v2/users/me` returns 200.
 
-### Lane: strapi (owns: plugins/cm-agent/skills/setting-up-local-cms/assets/strapi/**, plugins/cm-agent/skills/setting-up-local-cms/references/strapi.md; after: skill-core)
+### Lane: strapi (owns: plugins/cm-agent/skills/cma-setup-docker/assets/strapi/**, plugins/cm-agent/skills/cma-setup-docker/references/strapi.md; after: skill-core)
 
-3. Write the Strapi assets:
+3. [x] Write the Strapi assets:
    - `bootstrap.sh` creates a Strapi 5 project with `create-strapi` and SQLite, adds a `post` content type matching the connector fixture spec, builds the image from the Dockerfile in Strapi's Docker docs, then creates the admin and a full-access API token into `.env.local` as `STRAPI_URL` and `STRAPI_API_TOKEN`.
    - `compose.yaml` runs that locally built image.
    - `references/strapi.md`.
@@ -73,7 +75,7 @@ A person using cm-agent who wants to try publishing without a real site can ask 
 
 ### Lane: smoke-workflow (owns: .github/workflows/local-cms-smoke.yml; after: wordpress, strapi)
 
-4. Write `local-cms-smoke.yml`, run by `workflow_dispatch`. It has one job per CMS. Each job:
+4. [x] Write `local-cms-smoke.yml`, run by `workflow_dispatch`. It has one job per CMS. Each job:
    1. runs the skill's `compose.yaml` and `bootstrap.sh`
    2. writes `cms-publish.json` from the connector fixture with `baseUrl` on `localhost`
    3. validates it
@@ -85,16 +87,16 @@ A person using cm-agent who wants to try publishing without a real site can ask 
 
 ### Lane: lead (after: skill-core, wordpress, strapi, smoke-workflow)
 
-5. Run `node scripts/version.mjs cm-agent minor`, add a `CHANGELOG.md` entry, and add `setting-up-local-cms` to the README skill table and layout tree. Why: moves "ship gates pass". Verify: all five CLAUDE.md gate commands exit 0, and `npx skills add ./ -l` lists the new skill.
+5. [x] Run `node scripts/version.mjs cm-agent minor`, add a `CHANGELOG.md` entry, and add `cma-setup-docker` to the README skill table and layout tree. Why: moves "ship gates pass". Verify: all five CLAUDE.md gate commands exit 0, and `npx skills add ./ -l` lists the new skill.
 
 ## Acceptance Criteria
 
-- [ ] Asking for a local WordPress or Strapi brings up a healthy instance, bound to `127.0.0.1` only, from official images or Strapi's documented Dockerfile.
-- [ ] The skill creates an API credential and writes it only to a git-ignored `.env.local`; nothing secret appears in chat, in `cms-publish.json` or in git.
-- [ ] The `cms-publish.json` it hands off passes `validate-spec.mjs`, and a draft publish of the shared draft succeeds against both local CMSes.
+- [x] Asking for a local WordPress or Strapi brings up a healthy instance, bound to `127.0.0.1` only, from official images or Strapi's documented Dockerfile.
+- [x] The skill creates an API credential and writes it only to a git-ignored `.env.local`; nothing secret appears in chat, in `cms-publish.json` or in git.
+- [x] The `cms-publish.json` it hands off passes `validate-spec.mjs`, and a draft publish of the shared draft succeeds against both local CMSes.
 - [ ] Asking for Contentful explains the free test space, and asking for Drupal says it is not supported yet, instead of trying to run either.
-- [ ] Teardown, after a yes, leaves no containers or volumes for the project.
-- [ ] Ship gates pass: `claude plugin validate . --strict`, `npx skills add ./ -l`, both script self-tests, and `node scripts/version.mjs --check-bumped origin/main` exit 0.
+- [x] Teardown, after a yes, leaves no containers or volumes for the project.
+- [x] Ship gates pass: `claude plugin validate . --strict`, `npx skills add ./ -l`, both script self-tests, and `node scripts/version.mjs --check-bumped origin/main` exit 0.
 
 ## Verification
 
@@ -114,6 +116,4 @@ A person using cm-agent who wants to try publishing without a real site can ask 
 
 ## Open Questions
 
-- Should the skill be named `setting-up-local-cms`? Default: yes, matching the verb-ing names of the other skills.
-- Default ports: WordPress 8080 and Strapi 1337? Default: yes, overridable per run.
-- Should Strapi's project folder live inside the user's project (for example `.cm-agent/strapi/`) or in a temporary folder? Default: `.cm-agent/strapi/`, git-ignored, so it survives restarts.
+None. The three questions asked at approval are settled under Decisions.

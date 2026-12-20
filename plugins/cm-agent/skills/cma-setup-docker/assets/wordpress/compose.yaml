@@ -1,0 +1,59 @@
+# Local WordPress for cm-agent. Run through bootstrap.sh, which passes
+# --env-file .env.local; no secret has a default here.
+name: cm-agent-wordpress
+
+services:
+  db:
+    image: mariadb:11
+    environment:
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: ${WP_DB_PASSWORD:?set in .env.local}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    volumes:
+      - db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  wordpress:
+    image: wordpress:6
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${WP_PORT:-8080}:80"
+    environment: &wp-env
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: ${WP_DB_PASSWORD:?set in .env.local}
+      # "local" lets application passwords work over plain http://localhost.
+      WP_ENVIRONMENT_TYPE: local
+    volumes:
+      - html:/var/www/html
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost/wp-includes/images/blank.gif"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # One-shot wp-cli runner: docker compose run --rm cli wp ...
+  cli:
+    image: wordpress:cli-2
+    profiles: ["cli"]
+    user: "33:33"
+    depends_on:
+      wordpress:
+        condition: service_healthy
+    environment:
+      <<: *wp-env
+      WP_ADMIN_PASSWORD: ${WP_ADMIN_PASSWORD:?set in .env.local}
+    volumes:
+      - html:/var/www/html
+
+volumes:
+  db:
+  html:

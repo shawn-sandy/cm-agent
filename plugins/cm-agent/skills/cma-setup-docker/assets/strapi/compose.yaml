@@ -1,0 +1,31 @@
+# Runs the image bootstrap.sh builds from Strapi's documented Dockerfile.
+# Strapi's app secrets come from the project's .env, passed as a second
+# --env-file by bootstrap.sh; they are empty (and unused) on ps and down.
+name: cm-agent-strapi
+services:
+  strapi:
+    image: cm-agent-strapi:local
+    restart: unless-stopped
+    environment:
+      APP_KEYS: ${APP_KEYS:-}
+      API_TOKEN_SALT: ${API_TOKEN_SALT:-}
+      ADMIN_JWT_SECRET: ${ADMIN_JWT_SECRET:-}
+      TRANSFER_TOKEN_SALT: ${TRANSFER_TOKEN_SALT:-}
+      JWT_SECRET: ${JWT_SECRET:-}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
+      DATABASE_CLIENT: sqlite
+      DATABASE_FILENAME: .tmp/data.db
+    ports:
+      - "127.0.0.1:${STRAPI_PORT:-1337}:1337"
+    volumes:
+      - data:/opt/app/.tmp
+      - uploads:/opt/app/public/uploads
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:1337/_health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 600s
+volumes:
+  data:
+  uploads:

@@ -1,0 +1,23 @@
+# Strapi's development Dockerfile, from
+# https://docs.strapi.io/cms/installation/docker (checked 2026-12-20).
+# Adapted (see references/strapi.md): creates .tmp and public/uploads before
+# the chown, so the named volumes mounted there are writable by `node`.
+FROM node:22-alpine
+# Installing libvips-dev for sharp compatibility
+RUN apk update && apk add --no-cache build-base gcc autoconf automake zlib-dev libpng-dev bash vips-dev git
+ARG NODE_ENV=development
+ENV NODE_ENV=${NODE_ENV}
+
+WORKDIR /opt/
+COPY package.json package-lock.json ./
+RUN npm install -g node-gyp
+RUN npm config set fetch-retry-maxtimeout 600000 -g && npm ci
+ENV PATH=/opt/node_modules/.bin:$PATH
+
+WORKDIR /opt/app
+COPY . .
+RUN mkdir -p .tmp public/uploads
+RUN chown -R node:node /opt/app
+USER node
+EXPOSE 1337
+CMD ["npm", "run", "develop"]

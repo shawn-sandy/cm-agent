@@ -11,6 +11,15 @@ Plugin versions and the marketplace catalog version move together — see
 
 ### Added
 
+- `cma-setup-docker` skill: starts a disposable local WordPress or Strapi 5 in
+  Docker, bound to `127.0.0.1`, creates an API credential in a git-ignored
+  `.env.local`, and hands off to `writing-publish-specs`. Also reports status
+  and tears the instance down. Ships a Compose file and a `bootstrap.sh` per
+  CMS; WordPress runs from Docker Official Images, Strapi from the Dockerfile
+  in Strapi's Docker docs.
+- Manual workflow (`.github/workflows/local-cms-smoke.yml`): starts each local
+  CMS on a runner, publishes the shared draft to it as a draft, reads it back,
+  and checks that teardown leaves no containers or volumes.
 - `writing-in-a-saved-voice` skill: drafts and rewrites content from a voice guide
   saved in the project's `voice/` folder, rotating structures. Ships an example
   guide as an asset.
