@@ -48,6 +48,34 @@ Plugin versions and the marketplace catalog version move together — see
   such as `0.2.0 -> 0.1.0` as a successful bump, and the bump command accepted
   an explicit target below the current version.
 
+## [0.5.0] — 2026-12-20
+
+### Added
+
+- Connector guides for WordPress, Strapi, Contentful and Drupal in
+  `publishing-content/references/`. Each covers auth, content model discovery,
+  field mapping, body format, media, create or update, read back, going live,
+  a dry run of a shared test draft, and failure modes, with the API version,
+  the date its facts were checked, and links to the official docs.
+- `publishing-content` looks an entry up by slug before publishing and confirms
+  an update separately; step 4 links the connector guides.
+- `detecting-cms` reads a static site's own schema first (Astro v4 and v5 Zod
+  schemas, Hugo archetypes) through the new `references/static-schemas.md`,
+  and detects Strapi v4 versus v5 and Drupal JSON:API.
+- Test fixtures under `tests/fixtures/`: a shared draft, one `cms-publish.json`
+  per CMS, and small Astro and Hugo sites with expected reports.
+
+### Changed
+
+- `publish-transports.md` points to the connector guides instead of carrying
+  its own WordPress and Contentful notes. Contentful now publishes through its
+  HTTP API rather than the SDK.
+
+### Verification and limitations
+
+- Static checks only for WordPress, Contentful and Drupal; their live runs are
+  still to do. Strapi 5 was exercised against a local install; Strapi 4 was not.
+
 ## [0.2.0] — 2026-08-25
 
 ### Added

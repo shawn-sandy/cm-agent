@@ -1,0 +1,35 @@
+{
+  "cms": "astro-content-collections",
+  "cmsVersion": "5",
+  "transport": { "type": "git-commit", "branch": "main" },
+  "contentTypes": [
+    {
+      "name": "blog",
+      "path": "src/content/blog",
+      "format": "md",
+      "slug": { "source": "title", "strategy": "kebab-case" },
+      "fields": [
+        { "name": "title", "type": "string", "required": true },
+        { "name": "description", "type": "string", "required": false },
+        { "name": "pubDate", "type": "date", "required": true },
+        { "name": "updatedDate", "type": "date", "required": false },
+        { "name": "draft", "type": "boolean", "required": false, "default": false },
+        { "name": "category", "type": "string", "required": true, "enum": ["engineering", "design", "notes"] },
+        { "name": "tags", "type": "array", "required": false, "items": "string", "default": [] },
+        { "name": "readingMinutes", "type": "number", "required": false },
+        { "name": "author", "type": "reference", "required": true, "to": "authors" },
+        { "name": "heroImage", "type": "image", "required": false }
+      ]
+    },
+    {
+      "name": "authors",
+      "path": "src/content/authors",
+      "format": "json",
+      "fields": [
+        { "name": "name", "type": "string", "required": true },
+        { "name": "bio", "type": "string", "required": false }
+      ]
+    }
+  ],
+  "notes": "Fields come from src/content.config.ts (Zod schemas). blog uses a glob() loader with base ./src/content/blog; images are relative to the post file."
+}

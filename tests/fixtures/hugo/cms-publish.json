@@ -1,0 +1,22 @@
+{
+  "cms": "hugo",
+  "transport": { "type": "git-commit", "branch": "main" },
+  "contentTypes": [
+    {
+      "name": "posts",
+      "path": "content/posts",
+      "format": "md",
+      "slug": { "source": "title", "strategy": "kebab-case" },
+      "fields": [
+        { "name": "title", "type": "string", "required": true },
+        { "name": "date", "type": "datetime", "required": true },
+        { "name": "draft", "type": "boolean", "required": false, "default": true },
+        { "name": "description", "type": "string", "required": false },
+        { "name": "tags", "type": "array", "required": false, "items": "string" },
+        { "name": "categories", "type": "array", "required": false, "items": "string" },
+        { "name": "lastmod", "type": "datetime", "required": false }
+      ]
+    }
+  ],
+  "notes": "Fields come from archetypes/posts.md plus existing front matter (lastmod), at medium confidence. Front matter is TOML (+++). Hugo enforces no schema; title and date are marked required by convention."
+}

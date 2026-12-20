@@ -8,6 +8,7 @@
 - Hosted CMSes (transport: rest or cli)
 - Ambiguous and layered setups
 - When nothing matches
+- Sources for the Strapi and Drupal signals
 
 ## How to read this table
 
@@ -30,7 +31,10 @@ Content is Markdown or MDX in the repository. Publishing means writing a file an
 | VitePress | `vitepress` | `.vitepress/config.*` | `docs/` | none |
 | Nuxt Content | `@nuxt/content` | `nuxt.config.*` | `content/` | none |
 
-**Astro version matters.** v5 uses `src/content.config.ts` with loaders; v4 uses `src/content/config.ts`. The schema in that file gives you exact field types via Zod — read it rather than inferring from frontmatter when it exists.
+**Astro version matters.** v5 uses `src/content.config.ts` with loaders; v4
+uses `src/content/config.ts`. The Zod schema in that file gives exact field
+types and required flags. Read it rather than inferring from frontmatter, using
+`static-schemas.md` in this folder, which also covers Hugo archetypes.
 
 ## Headless APIs (transport: sdk or rest)
 
@@ -48,14 +52,41 @@ Content lives in a remote service. Publishing means an authenticated API call.
 
 For Payload, Sanity, and Strapi the schema files are authoritative — read `collections/`, `schemaTypes/`, or `content-types/` and take the field list from there. Do not infer fields from sample documents when a schema exists.
 
+**Strapi v4 versus v5.** Check the major version of `@strapi/strapi` in
+`package.json`. Record it as `cmsVersion`, because the two return different
+shapes:
+
+| Signal | v4 | v5 |
+|--------|----|----|
+| `@strapi/strapi` version | `^4` | `^5` |
+| REST response entry | `{ id, attributes: { ... } }` under `data` | fields flat under `data`, no `attributes` |
+| Entry identifier | numeric `id` | `documentId` (string) |
+| Compatibility header | — | `Strapi-Response-Format: v4` restores the `attributes` wrapping but keeps `documentId` |
+
+When only a running instance is reachable, one `GET /api/<plural>` tells them
+apart: `data[0].attributes` means v4, `data[0].documentId` without
+`attributes` means v5.
+
 ## Hosted CMSes (transport: rest or cli)
 
 | CMS | Signal | Content model | Auth env vars |
 |-----|--------|---------------|---------------|
 | WordPress | `wp-config.php`, `wp-content/`, `composer.json` with `johnpbloch/wordpress` | post types via `/wp-json/wp/v2/types` | `WP_URL`, `WP_USER`, `WP_APP_PASSWORD` |
 | Ghost | `@tryghost/admin-api` | fixed: posts, pages, tags | `GHOST_URL`, `GHOST_ADMIN_API_KEY` |
-| Drupal | `composer.json` with `drupal/core` | `/jsonapi` | `DRUPAL_URL`, `DRUPAL_TOKEN` |
+| Drupal | `composer.json` with `drupal/core`, `jsonapi` enabled | `/jsonapi` | `DRUPAL_URL`, `DRUPAL_USER` + `DRUPAL_PASSWORD` or `DRUPAL_TOKEN` |
 | Craft | `composer.json` with `craftcms/cms` | `config/project/` | `CRAFT_TOKEN` |
+
+**Drupal JSON:API.** JSON:API is a core module, so `drupal/core` alone does not
+prove it is on. Look for `jsonapi` in the exported `core.extension.yml` (in the
+config sync directory, often `config/sync/`). On a running site, every path is
+under `/jsonapi`, and `GET /jsonapi` with
+`Accept: application/vnd.api+json` lists resource types named
+`node--<bundle>` (`node--article`), served at `/jsonapi/node/<bundle>`.
+Read-only mode is on by default; publishing needs it turned off at
+`/admin/config/services/jsonapi` (or `read_only: false` in an exported
+`jsonapi.settings.yml`). Report a read-only site as detected but not yet
+publishable. Auth env vars are `DRUPAL_URL` with `DRUPAL_USER` and
+`DRUPAL_PASSWORD` (Basic Auth) or `DRUPAL_TOKEN` (OAuth).
 
 WordPress publishing has two viable transports. Prefer `rest` (the `/wp-json/wp/v2/` endpoints with an application password) — it works remotely. Use `cli` (`wp post create`) only when the agent has shell access on the host itself.
 
@@ -72,3 +103,14 @@ WordPress publishing has two viable transports. Prefer `rest` (the `/wp-json/wp/
 ## When nothing matches
 
 Report `Confidence: low` and list what you did find: any directory of Markdown files, any API client, any admin route. Ask the user to name the CMS. An unrecognized or in-house CMS is still fully specifiable by hand — the `cms` field in `cms-publish.json` is a free-form string, and `transport` covers custom CLIs and REST endpoints.
+
+## Sources for the Strapi and Drupal signals
+
+Facts checked 2026-12-20.
+
+- Strapi v5 response format:
+  <https://docs.strapi.io/cms/migration/v4-to-v5/breaking-changes/new-response-format>
+- Drupal JSON:API overview:
+  <https://www.drupal.org/docs/core-modules-and-themes/core-modules/jsonapi-module/api-overview>
+- Drupal JSON:API security considerations (read-only mode):
+  <https://www.drupal.org/docs/core-modules-and-themes/core-modules/jsonapi-module/security-considerations>

@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires Node 18+ and, for remote CMSes, network access and credentials in the environment
 metadata:
   author: shawn-sandy
-  version: "0.1.0"
+  version: "0.2.0"
 allowed-tools: Read Write Edit Glob Grep Bash(node:*) Bash(git:*)
 ---
 
@@ -45,6 +45,11 @@ If it errors, or the file does not exist, stop and run the **writing-publish-spe
 
 Respect `enum` when present. Respect `slug.strategy` when the spec declares one.
 
+**Create or update.** For a `rest` or `sdk` CMS, look the entry up by its slug
+before building the payload. If it exists, this is an update: say so, show what
+will change, and confirm separately. An update never changes whether the entry
+is live.
+
 **Step 4 — Dry run.** Produce the exact payload without sending it. Per transport:
 
 | transport | Dry run |
@@ -55,6 +60,17 @@ Respect `enum` when present. Respect `slug.strategy` when the spec declares one.
 | `cli` | Show the exact command line. Do not run. |
 
 Transport mechanics are in [references/publish-transports.md](references/publish-transports.md).
+
+When the spec's `cms` has a connector guide, follow it for auth, field mapping,
+body format, media, create or update, read back and going live. Each guide ends
+with a worked dry run.
+
+| `cms` | Connector guide |
+|-------|-----------------|
+| `wordpress` | [references/wordpress.md](references/wordpress.md) |
+| `strapi` | [references/strapi.md](references/strapi.md) |
+| `contentful` | [references/contentful.md](references/contentful.md) |
+| `drupal` | [references/drupal.md](references/drupal.md) |
 
 **Step 5 — Confirm.** Show the dry run and the destination — the branch, the site URL, the dataset. Wait for an explicit yes. "Publish it" earlier in the conversation covers this draft only, not the next one.
 
