@@ -1,0 +1,147 @@
+{
+  "version": 1,
+  "title": "Spring garden notes",
+  "target": null,
+  "meta": {},
+  "nextId": 18,
+  "blocks": [
+    {
+      "id": "b1",
+      "type": "heading",
+      "fields": {
+        "text": "Where the beds go",
+        "level": 3
+      }
+    },
+    {
+      "id": "b2",
+      "type": "paragraph",
+      "fields": {
+        "text": "The first warm week arrives early."
+      }
+    },
+    {
+      "id": "b3",
+      "type": "list",
+      "fields": {
+        "items": [
+          "Clear the <strong>old mulch</strong>",
+          "Test the soil",
+          "Order seed"
+        ],
+        "ordered": true
+      }
+    },
+    {
+      "id": "b4",
+      "type": "quote",
+      "fields": {
+        "text": "A garden is a slow conversation.",
+        "cite": "A neighbour",
+        "style": "pull"
+      }
+    },
+    {
+      "id": "b6",
+      "type": "image",
+      "fields": {
+        "src": "photo.jpg",
+        "alt": "Sample image 1",
+        "caption": "Raised beds at sunrise",
+        "width": 1200,
+        "height": 800
+      }
+    },
+    {
+      "id": "b7",
+      "type": "gallery",
+      "fields": {
+        "images": [
+          {
+            "src": "photo.jpg",
+            "alt": "Sample image 2"
+          },
+          {
+            "src": "photo.jpg",
+            "decorative": true
+          }
+        ],
+        "caption": "Three weeks of growth"
+      }
+    },
+    {
+      "id": "b8",
+      "type": "video",
+      "fields": {
+        "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        "caption": "Building the frames"
+      }
+    },
+    {
+      "id": "b10",
+      "type": "embed",
+      "fields": {
+        "url": "https://www.instagram.com/p/CxAmPlE123/"
+      }
+    },
+    {
+      "id": "b9",
+      "type": "paragraph",
+      "fields": {
+        "text": "A paragraph that was removed."
+      }
+    },
+    {
+      "id": "b11",
+      "type": "button",
+      "fields": {
+        "text": "Get the planting calendar",
+        "url": "https://example.com/calendar"
+      }
+    },
+    {
+      "id": "b12",
+      "type": "divider",
+      "fields": {}
+    },
+    {
+      "id": "b14",
+      "type": "quote",
+      "fields": {
+        "text": "Plain quote."
+      }
+    },
+    {
+      "id": "b15",
+      "type": "list",
+      "fields": {
+        "items": [
+          "One",
+          "Two"
+        ]
+      }
+    },
+    {
+      "id": "b16",
+      "type": "embed",
+      "fields": {
+        "url": "https://bsky.app/profile/example.com/post/3kabc"
+      }
+    },
+    {
+      "id": "b17",
+      "type": "html",
+      "fields": {
+        "html": "<details><summary>More</summary><p>Hidden notes.</p></details>"
+      }
+    },
+    {
+      "id": "b5",
+      "type": "callout",
+      "fields": {
+        "text": "Do not plant tomatoes before the last frost.",
+        "tone": "warning"
+      }
+    }
+  ]
+}

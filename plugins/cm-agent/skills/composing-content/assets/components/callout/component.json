@@ -1,0 +1,33 @@
+{
+  "name": "callout",
+  "label": "Callout",
+  "aliases": [
+    "note",
+    "tip",
+    "warning",
+    "aside",
+    "info box"
+  ],
+  "support": {
+    "wordpress": "fallback-group",
+    "astro": "fallback-blockquote"
+  },
+  "fields": [
+    {
+      "name": "text",
+      "type": "inline",
+      "required": true,
+      "ask": "What should the callout say?"
+    },
+    {
+      "name": "tone",
+      "type": "enum",
+      "values": [
+        "note",
+        "tip",
+        "warning"
+      ],
+      "default": "note"
+    }
+  ]
+}

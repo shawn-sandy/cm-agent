@@ -1,0 +1,49 @@
+{
+  "name": "image",
+  "label": "Image",
+  "aliases": [
+    "photo",
+    "picture",
+    "pic",
+    "screenshot"
+  ],
+  "support": {
+    "wordpress": "native",
+    "astro": "native"
+  },
+  "fields": [
+    {
+      "name": "src",
+      "type": "media",
+      "required": true,
+      "ask": "Which image? Attach a file or give its URL."
+    },
+    {
+      "name": "alt",
+      "type": "string",
+      "required": true,
+      "requiredUnless": "decorative",
+      "ask": "Describe the image for someone who cannot see it, or say it is decorative."
+    },
+    {
+      "name": "decorative",
+      "type": "boolean"
+    },
+    {
+      "name": "mediaId",
+      "type": "number"
+    },
+    {
+      "name": "caption",
+      "type": "inline"
+    },
+    {
+      "name": "width",
+      "type": "number"
+    },
+    {
+      "name": "height",
+      "type": "number"
+    }
+  ]
+}

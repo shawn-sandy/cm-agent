@@ -1,0 +1,21 @@
+{
+  "name": "paragraph",
+  "label": "Paragraph",
+  "aliases": [
+    "text",
+    "para",
+    "sentence"
+  ],
+  "support": {
+    "wordpress": "native",
+    "astro": "native"
+  },
+  "fields": [
+    {
+      "name": "text",
+      "type": "inline",
+      "required": true,
+      "ask": "What should the paragraph say?"
+    }
+  ]
+}

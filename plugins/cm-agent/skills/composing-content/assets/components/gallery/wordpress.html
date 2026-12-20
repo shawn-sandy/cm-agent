@@ -1,0 +1,5 @@
+<!-- wp:gallery {"linkTo":"none"} -->
+<figure class="wp-block-gallery has-nested-images columns-default is-cropped">{{#images}}<!-- wp:image {{#mediaId}}{"id":{{mediaId}},"sizeSlug":"large","linkDestination":"none"}{{/mediaId}}{{^mediaId}}{"sizeSlug":"large","linkDestination":"none"}{{/mediaId}} -->
+<figure class="wp-block-image size-large"><img src="{{src}}" alt="{{alt}}"{{#mediaId}} class="wp-image-{{mediaId}}"{{/mediaId}}/></figure>
+<!-- /wp:image -->{{/images}}{{#caption}}<figcaption class="blocks-gallery-caption wp-element-caption">{{{caption}}}</figcaption>{{/caption}}</figure>
+<!-- /wp:gallery -->

@@ -1,0 +1,35 @@
+{
+  "name": "quote",
+  "label": "Quote",
+  "aliases": [
+    "pull quote",
+    "pullquote",
+    "blockquote",
+    "quotation"
+  ],
+  "support": {
+    "wordpress": "native",
+    "astro": "native"
+  },
+  "fields": [
+    {
+      "name": "text",
+      "type": "inline",
+      "required": true,
+      "ask": "What is the quote?"
+    },
+    {
+      "name": "cite",
+      "type": "inline"
+    },
+    {
+      "name": "style",
+      "type": "enum",
+      "values": [
+        "plain",
+        "pull"
+      ],
+      "default": "plain"
+    }
+  ]
+}

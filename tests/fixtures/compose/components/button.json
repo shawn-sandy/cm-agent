@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "title": "Spring garden notes",
+  "target": "wordpress",
+  "meta": {},
+  "nextId": 2,
+  "blocks": [
+    {
+      "id": "b1",
+      "type": "button",
+      "fields": {
+        "text": "Get the planting calendar",
+        "url": "https://example.com/calendar"
+      }
+    }
+  ]
+}

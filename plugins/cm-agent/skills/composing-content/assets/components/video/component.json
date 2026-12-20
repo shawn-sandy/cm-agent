@@ -1,0 +1,38 @@
+{
+  "name": "video",
+  "label": "Video",
+  "aliases": [
+    "youtube",
+    "youtube video",
+    "vimeo",
+    "clip"
+  ],
+  "support": {
+    "wordpress": "native",
+    "astro": "fallback-link"
+  },
+  "fields": [
+    {
+      "name": "url",
+      "type": "url",
+      "required": true,
+      "ask": "What is the YouTube or Vimeo link?",
+      "hosts": {
+        "youtube.com": "youtube",
+        "youtu.be": "youtube",
+        "vimeo.com": "vimeo"
+      }
+    },
+    {
+      "name": "caption",
+      "type": "inline"
+    }
+  ],
+  "siteComponents": {
+    "package": "astro-embed",
+    "imports": {
+      "youtube": "YouTube",
+      "vimeo": "Vimeo"
+    }
+  }
+}

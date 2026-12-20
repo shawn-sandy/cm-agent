@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "title": "Spring garden notes",
+  "target": "wordpress",
+  "meta": {},
+  "nextId": 2,
+  "blocks": [
+    {
+      "id": "b1",
+      "type": "list",
+      "fields": {
+        "items": [
+          "Clear the <strong>old mulch</strong>",
+          "Test the soil",
+          "Order seed"
+        ],
+        "ordered": true
+      }
+    }
+  ]
+}

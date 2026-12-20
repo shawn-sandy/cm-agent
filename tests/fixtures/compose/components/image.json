@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "title": "Spring garden notes",
+  "target": "wordpress",
+  "meta": {},
+  "nextId": 2,
+  "blocks": [
+    {
+      "id": "b1",
+      "type": "image",
+      "fields": {
+        "src": "https://example.com/media/1.jpg",
+        "alt": "Sample image 1",
+        "mediaId": 101,
+        "caption": "Raised beds at sunrise",
+        "width": 1200,
+        "height": 800
+      }
+    }
+  ]
+}
