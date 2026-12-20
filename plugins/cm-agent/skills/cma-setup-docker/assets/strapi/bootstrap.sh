@@ -53,7 +53,7 @@ if [ -z "$running" ] && (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; then
 fi
 
 # 2. Ignore the secrets file and the project folder in git.
-if [ -f .gitignore ] || [ -d .git ]; then
+if [ -f .gitignore ] || git rev-parse --is-inside-work-tree > /dev/null 2>&1; then
   # A last line with no newline would swallow the first entry appended.
   if [ -s .gitignore ] && [ -n "$(tail -c 1 .gitignore)" ]; then echo >> .gitignore; fi
   for entry in .env.local .cm-agent/; do

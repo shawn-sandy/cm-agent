@@ -39,7 +39,7 @@ if ! { [ -f "$env_file" ] && [ -n "$(dc ps -q wordpress 2>/dev/null)" ]; }; then
   fi
 fi
 
-if [ -f .gitignore ] || [ -d .git ]; then
+if [ -f .gitignore ] || git rev-parse --is-inside-work-tree > /dev/null 2>&1; then
   # A last line with no newline would swallow the first entry appended.
   if [ -s .gitignore ] && [ -n "$(tail -c 1 .gitignore)" ]; then echo >> .gitignore; fi
   for entry in .env.local .cm-agent/; do

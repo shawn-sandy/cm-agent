@@ -25,7 +25,7 @@ Run from the project root: `bash <skill-dir>/assets/strapi/bootstrap.sh`.
 
 1. Refuses to start when the port is taken by anything but this instance.
 2. Adds `.env.local` and `.cm-agent/` to `.gitignore` when the folder has a
-   `.gitignore` or a `.git`.
+   `.gitignore` or is inside a git work tree (a worktree or submodule counts).
 3. If `.cm-agent/strapi/` has no `package.json`, runs `create-strapi` in the
    `node` image with `.cm-agent/` mounted: `--non-interactive --js --use-npm
    --no-install --no-git-init --no-example --skip-db`, then
