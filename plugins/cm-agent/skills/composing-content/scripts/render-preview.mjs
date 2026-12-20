@@ -361,9 +361,10 @@ function selfTest() {
     const small = `data:image/webp;base64,${Buffer.from('SMALL').toString('base64')}`;
     check('a local image is shown from its preview copy', media('media/photo.jpg') === small, media('media/photo.jpg'));
     check('a remote image is shown from its preview copy', media('https://cdn.example.com/img/photo.jpg?w=2000') === small);
-    writeFileSync(join(tmp, '..', 'cm-preview-outside.png'), 'SECRET');
-    check('a file outside the content folder is never read', media('../cm-preview-outside.png') === MISSING && media(join(tmp, '..', 'cm-preview-outside.png')) === MISSING, media('../cm-preview-outside.png'));
-    rmSync(join(tmp, '..', 'cm-preview-outside.png'), { force: true });
+    // The content folder for this case is tmp/media, so tmp/outside.png is outside it and still ours to delete.
+    writeFileSync(join(tmp, 'outside.png'), 'SECRET');
+    const inner = inlineMedia(join(tmp, 'media'));
+    check('a file outside the content folder is never read', inner('../outside.png') === MISSING && inner(join(tmp, 'outside.png')) === MISSING && inner('plain.png') !== MISSING, inner('../outside.png'));
     check('a published path outside the folder still shows its preview copy', media('../../assets/blog/photo.jpg') === small);
     check('a local image with no copy is inlined whole', media('media/plain.png') === `data:image/png;base64,${Buffer.from('ONLY').toString('base64')}`);
     check('a remote image with no copy keeps its URL', media('https://cdn.example.com/img/other.jpg') === 'https://cdn.example.com/img/other.jpg');

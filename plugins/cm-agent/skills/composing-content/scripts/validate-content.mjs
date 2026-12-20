@@ -12,7 +12,8 @@
 // the manifests; the file is read from --sync, beside content.json, or the cwd.
 // Exit 0 = valid. Exit 1 = errors, one per line on stderr as `path: message`.
 
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -202,7 +203,7 @@ export function checkOutput(output, target) {
 
 // --- self-test -----------------------------------------------------------------
 
-function selfTest() {
+async function selfTest() {
   const components = {
     byName: {
       paragraph: { name: 'paragraph', fields: [{ name: 'text', type: 'inline', required: true }] },
@@ -300,6 +301,24 @@ function selfTest() {
     'blocks[3].type: "video" (b4) is not supported on wordpress, so it will not publish as composed.');
   warned('a missing cms-sync.json gives no table', Object.keys(readCapabilities('/no/such/cms-sync.json')), '');
 
+  // A file that is not JSON must end in an ERROR line and exit code 1, never an uncaught exception.
+  const tmp = mkdtempSync(join(tmpdir(), 'cm-validate-'));
+  const say = console.error;
+  cases += 1;
+  try {
+    mkdirSync(join(tmp, 'x'));
+    writeFileSync(join(tmp, 'x', 'component.json'), '{bad');
+    writeFileSync(join(tmp, 'c.json'), JSON.stringify(valid()));
+    console.error = () => {};
+    let code = 'threw';
+    try { code = await main([join(tmp, 'c.json'), '--components', tmp]); } catch { /* reported below */ }
+    console.error = say;
+    if (code !== 1) failures.push(`a file that is not JSON: expected exit code 1, got ${code}`);
+  } finally {
+    console.error = say;
+    rmSync(tmp, { recursive: true, force: true });
+  }
+
   if (failures.length) {
     for (const f of failures) console.error(`FAIL  ${f}`);
     console.error(`\n${failures.length} self-test failure(s).`);
@@ -338,7 +357,17 @@ export function readCapabilities(path) {
 
 // --- entry point ---------------------------------------------------------------
 
+/** Runs the command line. Anything thrown by bad input ends as an ERROR line and exit code 1. */
 async function main(argv) {
+  try {
+    return await run(argv);
+  } catch (err) {
+    console.error(`ERROR ${err.message}`);
+    return 1;
+  }
+}
+
+async function run(argv) {
   if (argv[0] === '--self-test') return selfTest();
   const flag = (name) => flagValue(argv, name);
   const path = argv[0];

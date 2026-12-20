@@ -13,7 +13,8 @@
 // { title, content, meta } for publishing-content. --site lets Astro output use
 // embed components the site already has. Exit 1 = could not serialize.
 
-import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { META_KEY, TARGETS, flagValue, loadComponents, loadDoc, renderTemplate, templateData } from './content-model.mjs';
@@ -163,6 +164,22 @@ function selfTest() {
   const missing = Object.values(components.byName).filter((c) => !c.templates.wordpress || !c.templates.astro || !c.templates.preview).map((c) => c.name);
   if (missing.length) failures.push(`components missing a template: ${missing.join(', ')}`);
 
+  // A file that is not JSON must end in an ERROR line and exit code 1, never an uncaught exception.
+  const tmp = mkdtempSync(join(tmpdir(), 'cm-serialize-'));
+  const say = console.error;
+  cases += 1;
+  try {
+    writeFileSync(join(tmp, 'package.json'), '{bad');
+    console.error = () => {};
+    let code = 'threw';
+    try { code = main(['--detect', tmp]); } catch { /* reported below */ }
+    console.error = say;
+    if (code !== 1) failures.push(`a file that is not JSON: expected exit code 1, got ${code}`);
+  } finally {
+    console.error = say;
+    rmSync(tmp, { recursive: true, force: true });
+  }
+
   if (failures.length) {
     for (const f of failures) console.error(`FAIL  ${f}`);
     console.error(`\n${failures.length} self-test failure(s).`);
@@ -174,7 +191,17 @@ function selfTest() {
 
 // --- entry point ---------------------------------------------------------------
 
+/** Runs the command line. Anything thrown by bad input ends as an ERROR line and exit code 1. */
 function main(argv) {
+  try {
+    return run(argv);
+  } catch (err) {
+    console.error(`ERROR ${err.message}`);
+    return 1;
+  }
+}
+
+function run(argv) {
   if (argv[0] === '--self-test') return selfTest();
   const flag = (name) => flagValue(argv, name);
   if (argv[0] === '--detect' && argv[1]) {
