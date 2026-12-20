@@ -48,6 +48,20 @@ Plugin versions and the marketplace catalog version move together — see
   such as `0.2.0 -> 0.1.0` as a successful bump, and the bump command accepted
   an explicit target below the current version.
 
+## [0.8.0] — 2026-12-20
+
+### Added
+
+- `cma-setup-docker` skill: starts a disposable local WordPress or Strapi 5 in
+  Docker, bound to `127.0.0.1`, creates an API credential in a git-ignored
+  `.env.local`, and hands off to `writing-publish-specs`. Also reports status
+  and tears the instance down. Ships a Compose file and a `bootstrap.sh` per
+  CMS; WordPress runs from Docker Official Images, Strapi from the Dockerfile
+  in Strapi's Docker docs.
+- Manual workflow (`.github/workflows/local-cms-smoke.yml`): starts each local
+  CMS on a runner, publishes the shared draft to it as a draft, reads it back,
+  and checks that teardown leaves no containers or volumes.
+
 ## [0.7.0] — 2026-12-20
 
 ### Added

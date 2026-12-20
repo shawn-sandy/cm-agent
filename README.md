@@ -38,7 +38,7 @@ Both routes read the same `skills/` directories. The `skills` CLI discovers them
 through `.claude-plugin/marketplace.json`, so there is one copy of every skill
 and no duplicated tree to keep in sync.
 
-## The eight skills
+## The nine skills
 
 The first three form a loop. Each one hands off to the next, and each is useful
 on its own.
@@ -53,9 +53,10 @@ on its own.
 | `writing-in-a-saved-voice` | Drafts and rewrites content from a saved voice guide in `voice/`         | A draft that follows the chosen voice guide          |
 | `composing-content`     | Shows a post as a live preview the author edits in plain speech, block by block; places images, video and embeds; serializes to WordPress block markup or Astro MDX | `content.json`, a preview page, and the body for `publishing-content` |
 | `building-site-templates` | Copies a site's content-area styles (never its header, navigation or footer) from a Design System, its stylesheets or a live post, once per site | `cms-template/`, plus a sample page to approve |
+| `cma-setup-docker`      | Starts a disposable local WordPress or Strapi in Docker, with an API credential, and tears it down | A running test CMS, `.env.local`, and a spec pointing at it |
 
 You do not invoke them by name. Ask your agent "what CMS does this project
-use?", "publish this draft", or "make this sound less like AI", "help me define my writing voice", or "draft this in my voice" and the
+use?", "publish this draft", or "make this sound less like AI", "help me define my writing voice", "draft this in my voice", or "set up a local WordPress" and the
 descriptions route the request.
 
 `composing-content` sits in front of `publishing-content`: ask to "build this
@@ -148,9 +149,17 @@ cm-agent/
             │       ├── strapi.md
             │       ├── contentful.md
             │       └── drupal.md
-            └── humanize-text/
+            ├── humanize-text/
+            │   ├── SKILL.md
+            │   └── references/ai-writing-signs.md
+            └── cma-setup-docker/
                 ├── SKILL.md
-                └── references/ai-writing-signs.md
+                ├── references/
+                │   ├── wordpress.md
+                │   └── strapi.md
+                └── assets/
+                    ├── wordpress/    # compose.yaml, bootstrap.sh
+                    └── strapi/       # compose.yaml, Dockerfile, bootstrap.sh, post type
 ```
 
 The multi-plugin layout means a second plugin drops in beside `cm-agent`

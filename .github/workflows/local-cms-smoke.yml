@@ -1,0 +1,239 @@
+name: Local CMS smoke
+
+# Manual only: starts each CMS the cma-setup-docker skill supports on the
+# runner, publishes the shared draft to it as a draft, and tears it down.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SKILL: ${{ github.workspace }}/plugins/cm-agent/skills/cma-setup-docker
+  FIXTURES: ${{ github.workspace }}/tests/fixtures/publish
+  VALIDATE: ${{ github.workspace }}/plugins/cm-agent/skills/writing-publish-specs/scripts/validate-spec.mjs
+
+jobs:
+  wordpress:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Bring up and bootstrap
+        run: |
+          mkdir -p "$RUNNER_TEMP/site" && cd "$RUNNER_TEMP/site" && git init -q
+          # A .gitignore with no final newline must still end up ignoring the secrets.
+          printf node_modules > .gitignore
+          bash "$SKILL/assets/wordpress/bootstrap.sh" > bootstrap.log 2>&1 ||
+            { tail -n 40 bootstrap.log; exit 1; }
+          tail -n 1 bootstrap.log
+          set -a; . ./.env.local; set +a
+          # No secret in the log, and the secrets file is ignored by git.
+          for k in WP_APP_PASSWORD WP_DB_PASSWORD WP_ADMIN_PASSWORD; do
+            echo "::add-mask::${!k}"
+            if grep -qF -- "${!k}" bootstrap.log; then echo "$k is in the log"; exit 1; fi
+          done
+          git check-ignore -q .env.local
+          code="$(printf 'user = "%s:%s"\n' "$WP_USER" "$WP_APP_PASSWORD" |
+            curl -s -o /dev/null -w '%{http_code}' -K - "$WP_URL/wp-json/wp/v2/users/me")"
+          echo "GET /wp-json/wp/v2/users/me -> $code"
+          [ "$code" = 200 ]
+
+      - name: Write cms-publish.json from the fixture
+        run: |
+          cd "$RUNNER_TEMP/site"
+          set -a; . ./.env.local; set +a
+          node -e '
+            const fs = require("fs");
+            const spec = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            spec.transport.baseUrl = process.env.WP_URL + "/wp-json/wp/v2";
+            fs.writeFileSync("cms-publish.json", JSON.stringify(spec, null, 2) + "\n");
+            console.log("baseUrl:", spec.transport.baseUrl);
+          ' "$FIXTURES/wordpress/cms-publish.json"
+
+      - name: Validate the spec
+        run: |
+          cd "$RUNNER_TEMP/site"
+          node "$VALIDATE" cms-publish.json
+          set -a; . ./.env.local; set +a
+          for k in WP_APP_PASSWORD WP_DB_PASSWORD WP_ADMIN_PASSWORD; do
+            if grep -qF -- "${!k}" cms-publish.json; then echo "$k is in the spec"; exit 1; fi
+          done
+
+      # The guide's create request (publishing-content/references/wordpress.md),
+      # without terms and media: their IDs come from lookups and uploads that
+      # the fixture draft has no files for.
+      - name: Create the shared draft, as a draft
+        run: |
+          cd "$RUNNER_TEMP/site"
+          set -a; . ./.env.local; set +a
+          node -e '
+            const fs = require("fs");
+            const md = fs.readFileSync(process.argv[1], "utf8");
+            const fm = (k) => md.match(new RegExp("^" + k + ": \"(.*)\"$|^" + k + ": (.*)$", "m")).slice(1).find(Boolean);
+            const base = JSON.parse(fs.readFileSync("cms-publish.json", "utf8")).transport.baseUrl;
+            const auth = "Basic " + Buffer.from(process.env.WP_USER + ":" + process.env.WP_APP_PASSWORD).toString("base64");
+            (async () => {
+              const res = await fetch(base + "/posts", {
+                method: "POST",
+                headers: { Authorization: auth, "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  title: fm("title"),
+                  slug: fm("slug"),
+                  status: "draft",
+                  excerpt: fm("excerpt"),
+                  content: "<h2>Why one draft</h2>\n<p>Every CMS stores a post differently.</p>",
+                }),
+              });
+              const post = await res.json();
+              console.log("POST /posts ->", res.status, "id", post.id, "status", post.status);
+              if (res.status !== 201 || post.status !== "draft") process.exit(1);
+              fs.writeFileSync("created-id", String(post.id));
+            })();
+          ' "$FIXTURES/draft.md"
+
+      - name: Read the entry back as a draft
+        run: |
+          cd "$RUNNER_TEMP/site"
+          set -a; . ./.env.local; set +a
+          node -e '
+            const fs = require("fs");
+            const base = JSON.parse(fs.readFileSync("cms-publish.json", "utf8")).transport.baseUrl;
+            const auth = "Basic " + Buffer.from(process.env.WP_USER + ":" + process.env.WP_APP_PASSWORD).toString("base64");
+            (async () => {
+              const res = await fetch(base + "/posts/" + fs.readFileSync("created-id", "utf8") + "?context=edit", { headers: { Authorization: auth } });
+              const post = await res.json();
+              console.log("GET /posts/{id} ->", res.status, "slug", post.slug, "status", post.status);
+              if (res.status !== 200 || post.status !== "draft" || post.slug !== "shipping-a-cms-connector") process.exit(1);
+            })();
+          '
+
+      - name: Tear down and check nothing is left
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/site"
+          docker compose -p cm-agent-wordpress -f "$SKILL/assets/wordpress/compose.yaml" --env-file .env.local down -v
+          left="$(docker ps -a --filter label=com.docker.compose.project=cm-agent-wordpress -q
+            docker volume ls --filter label=com.docker.compose.project=cm-agent-wordpress -q)"
+          echo "containers and volumes left: ${left:-none}"
+          [ -z "$left" ]
+
+  strapi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Bring up and bootstrap
+        run: |
+          mkdir -p "$RUNNER_TEMP/site" && cd "$RUNNER_TEMP/site" && git init -q
+          # A .gitignore with no final newline must still end up ignoring the secrets.
+          printf node_modules > .gitignore
+          bash "$SKILL/assets/strapi/bootstrap.sh" > bootstrap.log 2>&1 ||
+            { tail -n 40 bootstrap.log; exit 1; }
+          tail -n 1 bootstrap.log
+          set -a; . ./.env.local; . ./.cm-agent/strapi/.env; set +a
+          # No secret in the log, and the secrets and the project are ignored by git.
+          for k in STRAPI_API_TOKEN STRAPI_ADMIN_PASSWORD APP_KEYS API_TOKEN_SALT ADMIN_JWT_SECRET TRANSFER_TOKEN_SALT JWT_SECRET ENCRYPTION_KEY; do
+            echo "::add-mask::${!k}"
+            if grep -qF -- "${!k}" bootstrap.log; then echo "$k is in the log"; exit 1; fi
+          done
+          git check-ignore -q .env.local
+          git check-ignore -q .cm-agent
+          code="$(printf 'header = "Authorization: Bearer %s"\n' "$STRAPI_API_TOKEN" |
+            curl -s -o /dev/null -w '%{http_code}' -K - "$STRAPI_URL/api/posts?status=draft")"
+          echo "GET /api/posts?status=draft -> $code"
+          [ "$code" = 200 ]
+
+      - name: Write cms-publish.json from the fixture
+        run: |
+          cd "$RUNNER_TEMP/site"
+          set -a; . ./.env.local; set +a
+          node -e '
+            const fs = require("fs");
+            const spec = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+            spec.transport.baseUrl = process.env.STRAPI_URL + "/api";
+            fs.writeFileSync("cms-publish.json", JSON.stringify(spec, null, 2) + "\n");
+            console.log("baseUrl:", spec.transport.baseUrl);
+          ' "$FIXTURES/strapi/cms-publish.json"
+
+      - name: Validate the spec
+        run: |
+          cd "$RUNNER_TEMP/site"
+          node "$VALIDATE" cms-publish.json
+          set -a; . ./.env.local; set +a
+          for k in STRAPI_API_TOKEN STRAPI_ADMIN_PASSWORD; do
+            if grep -qF -- "${!k}" cms-publish.json; then echo "$k is in the spec"; exit 1; fi
+          done
+
+      # The guide's create request (publishing-content/references/strapi.md),
+      # without the cover upload: the fixture draft has no image files.
+      - name: Create the shared draft, as a draft
+        run: |
+          cd "$RUNNER_TEMP/site"
+          set -a; . ./.env.local; set +a
+          node -e '
+            const fs = require("fs");
+            const md = fs.readFileSync(process.argv[1], "utf8");
+            const fm = (k) => md.match(new RegExp("^" + k + ": \"(.*)\"$|^" + k + ": (.*)$", "m")).slice(1).find(Boolean);
+            const base = JSON.parse(fs.readFileSync("cms-publish.json", "utf8")).transport.baseUrl;
+            (async () => {
+              const res = await fetch(base + "/posts?status=draft", {
+                method: "POST",
+                headers: { Authorization: "Bearer " + process.env.STRAPI_API_TOKEN, "Content-Type": "application/json" },
+                body: JSON.stringify({ data: {
+                  title: fm("title"),
+                  slug: fm("slug"),
+                  excerpt: fm("excerpt"),
+                  content: [
+                    { type: "heading", level: 2, children: [{ type: "text", text: "Why one draft" }] },
+                    { type: "paragraph", children: [{ type: "text", text: "Every CMS stores a post differently." }] },
+                  ],
+                } }),
+              });
+              const { data } = await res.json();
+              console.log("POST /api/posts?status=draft ->", res.status, "documentId", data && data.documentId);
+              if (res.status !== 201 || !data.documentId) process.exit(1);
+              fs.writeFileSync("created-id", data.documentId);
+            })();
+          ' "$FIXTURES/draft.md"
+
+      - name: Read the entry back as a draft
+        run: |
+          cd "$RUNNER_TEMP/site"
+          set -a; . ./.env.local; set +a
+          node -e '
+            const fs = require("fs");
+            const base = JSON.parse(fs.readFileSync("cms-publish.json", "utf8")).transport.baseUrl;
+            const headers = { Authorization: "Bearer " + process.env.STRAPI_API_TOKEN };
+            (async () => {
+              const id = fs.readFileSync("created-id", "utf8");
+              const res = await fetch(base + "/posts/" + id + "?status=draft", { headers });
+              const { data } = await res.json();
+              console.log("GET /api/posts/{documentId}?status=draft ->", res.status, "slug", data && data.slug, "publishedAt", data && data.publishedAt);
+              if (res.status !== 200 || data.publishedAt !== null || data.slug !== "shipping-a-cms-connector") process.exit(1);
+              // Never published: without status=draft the entry must not be found.
+              const live = await fetch(base + "/posts/" + id, { headers });
+              console.log("GET /api/posts/{documentId} ->", live.status);
+              if (live.status !== 404) process.exit(1);
+            })();
+          '
+
+      - name: Tear down and check nothing is left
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/site"
+          docker compose -p cm-agent-strapi -f "$SKILL/assets/strapi/compose.yaml" --env-file .env.local down -v
+          left="$(docker ps -a --filter label=com.docker.compose.project=cm-agent-strapi -q
+            docker volume ls --filter label=com.docker.compose.project=cm-agent-strapi -q)"
+          echo "containers and volumes left: ${left:-none}"
+          [ -z "$left" ]
