@@ -33,6 +33,15 @@ jobs:
       - name: Spec validator self-test
         run: node plugins/cm-agent/skills/writing-publish-specs/scripts/validate-spec.mjs --self-test
 
+      - name: Template validator self-test
+        run: node plugins/cm-agent/skills/building-site-templates/scripts/validate-template.mjs --self-test
+
+      - name: Template builder self-test
+        run: node plugins/cm-agent/skills/building-site-templates/scripts/build-template.mjs --self-test
+
+      - name: Template sample renderer self-test
+        run: node plugins/cm-agent/skills/building-site-templates/scripts/render-sample.mjs --self-test
+
   version:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest

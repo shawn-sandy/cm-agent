@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "created": "2026-12-20",
+  "source": {
+    "kind": "website",
+    "ref": "tests/fixtures/templates/sources/website/post.html"
+  },
+  "owner": "own",
+  "contentWidth": "680px",
+  "fonts": [
+    {
+      "family": "Merriweather",
+      "source": "google",
+      "href": "https://fonts.googleapis.com/css2?family=Merriweather:ital,wght@0,400;0,700;1,400&display=swap",
+      "fallback": "Georgia, serif"
+    },
+    {
+      "family": "Source Sans 3",
+      "source": "google",
+      "href": "https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@600;700&display=swap",
+      "fallback": "\"Helvetica Neue\", sans-serif"
+    },
+    {
+      "family": "Fira Code",
+      "source": "other",
+      "fallback": "Menlo, monospace"
+    }
+  ],
+  "unstyled": [],
+  "defaulted": []
+}

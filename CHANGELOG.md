@@ -11,15 +11,6 @@ Plugin versions and the marketplace catalog version move together — see
 
 ### Added
 
-- `cma-setup-docker` skill: starts a disposable local WordPress or Strapi 5 in
-  Docker, bound to `127.0.0.1`, creates an API credential in a git-ignored
-  `.env.local`, and hands off to `writing-publish-specs`. Also reports status
-  and tears the instance down. Ships a Compose file and a `bootstrap.sh` per
-  CMS; WordPress runs from Docker Official Images, Strapi from the Dockerfile
-  in Strapi's Docker docs.
-- Manual workflow (`.github/workflows/local-cms-smoke.yml`): starts each local
-  CMS on a runner, publishes the shared draft to it as a draft, reads it back,
-  and checks that teardown leaves no containers or volumes.
 - `writing-in-a-saved-voice` skill: drafts and rewrites content from a voice guide
   saved in the project's `voice/` folder, rotating structures. Ships an example
   guide as an asset.
@@ -56,6 +47,76 @@ Plugin versions and the marketplace catalog version move together — see
 - Versions must now increase. `--check-bumped` previously reported a downgrade
   such as `0.2.0 -> 0.1.0` as a successful bump, and the bump command accepted
   an explicit target below the current version.
+
+## [0.7.0] — 2026-12-20
+
+### Added
+
+- `cma-setup-docker` skill: starts a disposable local WordPress or Strapi 5 in
+  Docker, bound to `127.0.0.1`, creates an API credential in a git-ignored
+  `.env.local`, and hands off to `writing-publish-specs`. Also reports status
+  and tears the instance down. Ships a Compose file and a `bootstrap.sh` per
+  CMS; WordPress runs from Docker Official Images, Strapi from the Dockerfile
+  in Strapi's Docker docs.
+- Manual workflow (`.github/workflows/local-cms-smoke.yml`): starts each local
+  CMS on a runner, publishes the shared draft to it as a draft, reads it back,
+  and checks that teardown leaves no containers or volumes.
+
+## [0.6.1] — 2026-12-20
+
+### Fixed
+
+- `building-site-templates`: the template validator's remote-URL check could
+  be bypassed. A font loaded through CSS such as `image-set('https:...')`
+  after a malformed `foourl(` got past the font-host allowlist, because the
+  check guessed at CSS with regular expressions. It now reads CSS with a
+  small dependency-free tokenizer that follows the CSS Syntax spec (comments
+  dropped, strings end at their quote or a newline, `url(` only as a whole
+  word), and checks every URL in a `url()` or quoted string against the
+  allowlist. Carriage returns and form feeds count as newlines, as they do in
+  CSS, so they cannot pair quotes differently from a browser. The validator
+  self-test now has 36 cases. These fixes were pushed to the branch of #10
+  after that PR merged, so they missed the merge.
+
+## [0.6.0] — 2026-12-20
+
+### Added
+
+- `building-site-templates` skill: builds a `cms-template/` folder, once per
+  site, that styles the composer's preview like the site's content area
+  (colours, type, spacing, links, quotes, image treatment) and never its
+  header, navigation or footer. Sources, in order of fidelity: a claude.ai
+  Design System artifact, the site's own stylesheets or `theme.json`, the
+  `styles` block of `cms-sync.json`, or a live post read in a browser with a
+  bundled computed-style script.
+- Three zero-dependency scripts, each with a `--self-test` that CI runs:
+  `build-template.mjs` (extracted styles or a token map to `cms-template/`),
+  `validate-template.mjs` (rejects missing files or tokens, page chrome,
+  markup or CSS escapes in the stylesheets, and remote URLs other than the
+  allowed font hosts; warns on uncovered
+  components and on body text under 4.5:1) and `render-sample.mjs` (one
+  self-contained sample page with every composer component).
+- Fixtures under `tests/fixtures/templates/`: a website post with page
+  chrome, an Astro stylesheet, a Design System `tokens.json`, the templates
+  built from each, and a walkthrough script for the skill.
+
+### Changed
+
+- The approved, not-yet-built composer blueprint
+  (`docs/devrelay/2026-12-20-visual-content-composer-blueprint.md`) is
+  amended: media stays local until publish, working CDN links are kept and
+  never uploaded, the Claude artifact preview uses low-res copies that are
+  never published, components carry per-target support with compose-time
+  warnings, and the preview takes `--template <dir>`.
+
+### Verification and limitations
+
+- The website extraction script, the rendered sample's computed styles and
+  its network requests were checked in a browser against the fixture page.
+  Inside a claude.ai artifact the sample was checked by eye only, because
+  claude.ai pages cannot be scripted.
+- The skill walkthrough was run in the building session, not from a fresh
+  install of the plugin.
 
 ## [0.5.0] — 2026-12-20
 

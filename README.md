@@ -38,7 +38,7 @@ Both routes read the same `skills/` directories. The `skills` CLI discovers them
 through `.claude-plugin/marketplace.json`, so there is one copy of every skill
 and no duplicated tree to keep in sync.
 
-## The seven skills
+## The eight skills
 
 The first three form a loop. Each one hands off to the next, and each is useful
 on its own.
@@ -51,6 +51,7 @@ on its own.
 | `humanize-text`         | Scans a draft for AI writing tells and rewrites them out                    | Humanized text, plus a `HUMANIZE REPORT` of findings |
 | `voice-guide-interview` | Guides a user from admired writers to a finished voice guide                | A completed voice guide                              |
 | `writing-in-a-saved-voice` | Drafts and rewrites content from a saved voice guide in `voice/`         | A draft that follows the chosen voice guide          |
+| `building-site-templates` | Copies a site's content-area styles (never its header, navigation or footer) from a Design System, its stylesheets or a live post, once per site | `cms-template/`, plus a sample page to approve |
 | `cma-setup-docker`      | Starts a disposable local WordPress or Strapi in Docker, with an API credential, and tears it down | A running test CMS, `.env.local`, and a spec pointing at it |
 
 You do not invoke them by name. Ask your agent "what CMS does this project

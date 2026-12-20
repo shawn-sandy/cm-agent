@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fixture: a blog post with page chrome</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Merriweather:ital,wght@0,400;0,700;1,400&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@600;700&display=swap">
+<style>
+  /* Chrome: every value here is unique to the header, nav and footer. */
+  body { margin: 0; background: #fdfbf7; color: #444444; font-family: Verdana, sans-serif; }
+  .site-header { background: #ff00aa; color: #ffffff; font-family: Impact, fantasy; font-size: 30px; padding: 12px 24px; }
+  .site-header nav a { color: #ffee00; letter-spacing: 3px; text-transform: uppercase; }
+  .site-footer { background: #123456; color: #00ffcc; font-family: "Courier New", monospace; padding: 24px; }
+  .sidebar { float: right; width: 200px; color: #aa5500; }
+
+  /* Content area: what the template should copy. */
+  article.post { max-width: 680px; margin: 48px auto; padding: 0 20px; color: #2b2b2b;
+    font-family: Merriweather, Georgia, serif; font-size: 18px; line-height: 1.7; }
+  article.post p { margin: 0 0 28px; }
+  article.post h1, article.post h2, article.post h3 { font-family: "Source Sans 3", "Helvetica Neue", sans-serif;
+    color: #1d3557; font-weight: 700; margin: 40px 0 16px; }
+  article.post h1 { font-size: 44px; }
+  article.post h2 { font-size: 30px; }
+  article.post h3 { font-size: 23px; }
+  article.post a { color: #0b6e4f; text-decoration: underline; }
+  article.post ul, article.post ol { padding-left: 28px; }
+  article.post blockquote { border-left: 4px solid #e76f51; margin: 0 0 28px; padding: 4px 0 4px 20px;
+    font-style: italic; color: #3d3d3d; }
+  article.post .callout { background: #fff3cd; border-left: 4px solid #e9c46a; padding: 16px 20px; border-radius: 6px; }
+  article.post figure { margin: 0 0 28px; }
+  article.post img { max-width: 100%; height: auto; border-radius: 8px; }
+  article.post figcaption { font-size: 14px; color: #6b6b6b; margin-top: 8px; }
+  article.post .button { display: inline-block; background: #e76f51; color: #ffffff; padding: 12px 22px;
+    border-radius: 999px; font-weight: 700; text-decoration: none; }
+  article.post hr { border: 0; border-top: 1px solid #e0dcd3; margin: 40px 0; }
+  article.post pre { background: #f4f1ea; padding: 16px; border-radius: 6px; font-family: "Fira Code", Menlo, monospace;
+    font-size: 15px; overflow-x: auto; }
+</style>
+</head>
+<body>
+<header class="site-header">
+  <span class="logo">Fixture Garden Co.</span>
+  <nav aria-label="Site"><a href="#">Home</a> <a href="#">Shop</a> <a href="#">About</a></nav>
+</header>
+<aside class="sidebar">Sidebar promo, never copied.</aside>
+<article class="post">
+  <h1>Raised beds in a cold spring</h1>
+  <p>The first warm week always arrives before the soil is ready. Here is how we <a href="#">plan around it</a>.</p>
+  <h2>Start with the soil</h2>
+  <p>Cold soil holds water, so a bed that drains well warms a week sooner than one that does not.</p>
+  <h3>Test before you plant</h3>
+  <ul><li>Push a finger in to the second knuckle.</li><li>If it is cold, wait.</li></ul>
+  <blockquote><p>Plant by the soil, not the calendar.</p></blockquote>
+  <div class="callout"><p>Tip: a dark cover warms the bed faster.</p></div>
+  <figure>
+    <img src="data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 600 300'%3E%3Crect width='600' height='300' fill='%23869b8f'/%3E%3C/svg%3E" alt="Raised beds at sunrise" width="600" height="300">
+    <figcaption>Beds on the north side warm last.</figcaption>
+  </figure>
+  <p><a class="button" href="#">Get the planting guide</a></p>
+  <hr>
+  <pre><code>soil_temp &gt;= 10 &amp;&amp; plant()</code></pre>
+</article>
+<footer class="site-footer">
+  <p>Fixture Garden Co. footer, never copied.</p>
+</footer>
+</body>
+</html>
