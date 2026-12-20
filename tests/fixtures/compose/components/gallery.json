@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "title": "Spring garden notes",
+  "target": "wordpress",
+  "meta": {},
+  "nextId": 2,
+  "blocks": [
+    {
+      "id": "b1",
+      "type": "gallery",
+      "fields": {
+        "images": [
+          {
+            "src": "https://example.com/media/2.jpg",
+            "alt": "Sample image 2",
+            "mediaId": 102
+          },
+          {
+            "src": "https://example.com/media/3.jpg",
+            "alt": "Sample image 3",
+            "mediaId": 103
+          },
+          {
+            "src": "https://example.com/media/4.jpg",
+            "decorative": true
+          }
+        ],
+        "caption": "Three weeks of growth"
+      }
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "title": "Spring garden notes",
+  "target": "wordpress",
+  "meta": {},
+  "nextId": 2,
+  "blocks": [
+    {
+      "id": "b1",
+      "type": "paragraph",
+      "fields": {
+        "text": "The first warm week <em>always</em> arrives before the soil is ready. See the <a href=\"https://example.com/frost-dates\">frost dates</a> & plan around them."
+      }
+    }
+  ]
+}

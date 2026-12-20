@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "title": "Spring garden notes",
+  "target": "wordpress",
+  "meta": {},
+  "nextId": 2,
+  "blocks": [
+    {
+      "id": "b1",
+      "type": "code",
+      "fields": {
+        "code": "const beds = 4;\nif (beds < 6) console.log(\"room for more\");",
+        "language": "js"
+      }
+    }
+  ]
+}

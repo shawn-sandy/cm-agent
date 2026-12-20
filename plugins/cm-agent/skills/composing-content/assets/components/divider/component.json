@@ -1,0 +1,16 @@
+{
+  "name": "divider",
+  "label": "Divider",
+  "aliases": [
+    "separator",
+    "line",
+    "rule",
+    "horizontal rule",
+    "break"
+  ],
+  "support": {
+    "wordpress": "native",
+    "astro": "native"
+  },
+  "fields": []
+}

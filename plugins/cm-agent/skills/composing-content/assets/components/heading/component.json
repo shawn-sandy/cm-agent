@@ -1,0 +1,31 @@
+{
+  "name": "heading",
+  "label": "Heading",
+  "aliases": [
+    "subheading",
+    "header",
+    "section title"
+  ],
+  "support": {
+    "wordpress": "native",
+    "astro": "native"
+  },
+  "fields": [
+    {
+      "name": "text",
+      "type": "inline",
+      "required": true,
+      "ask": "What should the heading say?"
+    },
+    {
+      "name": "level",
+      "type": "enum",
+      "values": [
+        2,
+        3,
+        4
+      ],
+      "default": 2
+    }
+  ]
+}

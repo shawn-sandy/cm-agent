@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "title": "Spring garden notes",
+  "target": "wordpress",
+  "meta": {},
+  "nextId": 2,
+  "blocks": [
+    {
+      "id": "b1",
+      "type": "video",
+      "fields": {
+        "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        "caption": "Building the frames"
+      }
+    }
+  ]
+}
