@@ -61,14 +61,13 @@ dc up -d --wait
 # shellcheck disable=SC2016 # expanded inside the container, on purpose
 dc run --rm -T cli sh -c '
   set -e
-  # Install with a placeholder, then set the real password from the
-  # environment: wp-cli would otherwise need it in argv or echo it back.
-  wp core is-installed 2>/dev/null || {
-    wp core install --url="$0" --title="cm-agent local" --admin_user=admin \
-      --admin_password=replaced-on-the-next-line \
-      --admin_email=admin@example.com --skip-email
-    wp eval "wp_set_password(getenv(\"WP_ADMIN_PASSWORD\"), 1);"
-  }
+  # Install with a random throwaway password, then set the real one from the
+  # environment on every run: wp-cli would otherwise need it in argv.
+  wp core is-installed 2>/dev/null || wp core install --url="$0" \
+    --title="cm-agent local" --admin_user=admin \
+    --admin_password="$(head -c 24 /dev/urandom | od -An -tx1 | tr -d " \n")" \
+    --admin_email=admin@example.com --skip-email
+  wp eval "wp_set_password(getenv(\"WP_ADMIN_PASSWORD\"), 1);"
   wp rewrite structure "/%postname%/" --quiet
 ' "$url"
 
