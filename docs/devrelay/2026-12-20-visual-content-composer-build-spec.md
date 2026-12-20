@@ -190,3 +190,20 @@ None.
 - The blueprint's own follow-ups, unchanged.
 - The `setting-up-local-cms` skill (its own approved blueprint) would replace
   the throwaway WordPress used here.
+
+## Amendments built after the merge with main
+
+The blueprint was amended on `main` on 2026-12-20 while this build was under
+way. After merging, the amended steps (2, 3, 4, 5 and 9) were built on the same
+branch, in the files their lanes already own:
+
+- `component.json` `support` entries, and `validate-content.mjs` warnings with
+  `cms-sync.json` `capabilities` taking precedence.
+- `render-preview.mjs --template <dir>` and `--no-overlay`, preview copies from
+  `media/preview/`, and the template class contract in every `preview.html`.
+- `references/media.md` rewritten so nothing reaches the CMS before the publish
+  step.
+
+Checks added: the validator self-test covers the warning cases; the renderer
+self-test covers the template, the overlay switch, refused templates and
+preview copies; and the media flow was run against the throwaway WordPress.

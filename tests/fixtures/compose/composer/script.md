@@ -31,8 +31,9 @@ agent should ask for. Answer with the value shown.
 
 - IDs: `b5` is removed at command 6 and never comes back. The blocks added
   afterwards are `b10`, `b11` and `b12`.
-- Command 1: the agent names where the photo will be uploaded and waits for a
-  yes before uploading. Until then the preview shows the local file.
+- Command 1: the photo is copied to `media/` with a low-res copy in
+  `media/preview/`, the preview shows it, and nothing is uploaded. The agent
+  asks where it should go only when the author says publish.
 - Command 2: the agent asks for the link only. No caption, no size.
 - Command 9: one preview update for both edits, with both IDs reported.
 - The final order is b1 b9 b2 b8 b3 b10 b4 b7 b6 b12 b11.

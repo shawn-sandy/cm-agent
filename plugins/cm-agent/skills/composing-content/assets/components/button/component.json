@@ -6,6 +6,10 @@
     "call to action",
     "link button"
   ],
+  "support": {
+    "wordpress": "native",
+    "astro": "fallback-link"
+  },
   "fields": [
     {
       "name": "text",

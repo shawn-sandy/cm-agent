@@ -3,12 +3,17 @@
 // No dependencies — runs on any Node 18+.
 //
 // Usage:
-//   node validate-content.mjs <content.json> [--target wordpress|astro] [--components <dir>]
+//   node validate-content.mjs <content.json> [--target wordpress|astro] [--sync <cms-sync.json>] [--components <dir>]
 //   node validate-content.mjs --self-test
 //
 // With --target it also serializes the document and checks the output.
+// For the target (--target, or the document's own) it prints a WARN line for each
+// block whose component is not native there. cms-sync.json `capabilities` win over
+// the manifests; the file is read from --sync, beside content.json, or the cwd.
 // Exit 0 = valid. Exit 1 = errors, one per line on stderr as `path: message`.
 
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   ID_RE, TARGETS, hostOf, inlineTokens, isRemote, loadComponents, loadDoc,
@@ -131,7 +136,7 @@ export function checkTarget(doc, components, target) {
       if (v === undefined || v === null) continue;
       const at = `${path}.${f.name}`;
       if (f.type === 'media' && target === 'wordpress' && typeof v === 'string' && !isRemote(v)) {
-        errors.push(`${at}: is a local file. Upload it to the WordPress media library first (see media.md).`);
+        errors.push(`${at}: is a local file. It is uploaded in the publish step (see media.md).`);
       }
       if (type === 'code' && f.name === 'code' && target === 'astro' && String(v).includes('```')) {
         errors.push(`${at}: contains a \`\`\` line, which would end the code fence early.`);
@@ -253,6 +258,19 @@ function selfTest() {
   run('output: MDX without frontmatter', checkOutput('Hello\n', 'astro'), 'output: must start with frontmatter');
   run('output: MDX with an HTML comment', checkOutput('---\ntitle: "T"\n---\n\n<!-- no -->\n', 'astro'), 'output: contains an HTML comment');
 
+  // Support warnings: never errors, and the site's own table wins over the manifest.
+  const withSupport = { byName: { ...components.byName, gallery: { ...components.byName.gallery, support: { wordpress: 'native', astro: 'fallback-images' } } } };
+  const warns = (target, capabilities) => checkSupport(valid(), withSupport, target, capabilities);
+  const warned = (name, list, expected) => { cases += 1; if (list.join(' | ') !== expected) failures.push(`${name}: got "${list.join(' | ')}"`); };
+  warned('a fallback component warns for its target', warns('astro'), 'blocks[5].type: "gallery" (b7) is not native on astro; it publishes as a fallback (images).');
+  warned('the same document stays valid', validateContent(valid(), withSupport), '');
+  warned('a native target has no warning', warns('wordpress'), '');
+  warned('no target, no warning', warns(null), '');
+  warned('cms-sync capabilities can make it native', warns('astro', { gallery: 'native' }), '');
+  warned('cms-sync capabilities can mark a component unsupported', warns('wordpress', { video: 'unsupported' }),
+    'blocks[3].type: "video" (b4) is not supported on wordpress, so it will not publish as composed.');
+  warned('a missing cms-sync.json gives no table', Object.keys(readCapabilities('/no/such/cms-sync.json')), '');
+
   if (failures.length) {
     for (const f of failures) console.error(`FAIL  ${f}`);
     console.error(`\n${failures.length} self-test failure(s).`);
@@ -262,6 +280,33 @@ function selfTest() {
   return 0;
 }
 
+/**
+ * Components that will not publish as composed. A warning, never an error.
+ * @param {Record<string, string>} [capabilities] the site's own table from cms-sync.json; it wins over the manifest
+ * @returns {string[]} one warning per block whose component is not native for the target
+ */
+export function checkSupport(doc, components, target, capabilities = {}) {
+  const warnings = [];
+  if (!TARGETS.includes(target) || !Array.isArray(doc.blocks)) return warnings;
+  doc.blocks.forEach((block, i) => {
+    const component = Object.hasOwn(components.byName, block.type) ? components.byName[block.type] : null;
+    const level = (Object.hasOwn(capabilities, block.type) ? capabilities[block.type] : component?.support?.[target]) ?? 'native';
+    if (level === 'native') return;
+    const how = level === 'unsupported'
+      ? `is not supported on ${target}, so it will not publish as composed`
+      : `is not native on ${target}; it publishes as a fallback (${String(level).replace(/^fallback-/, '')})`;
+    warnings.push(`blocks[${i}].type: "${block.type}" (${block.id}) ${how}.`);
+  });
+  return warnings;
+}
+
+/** The `capabilities` table of a cms-sync.json, or {} when the file is missing or has none. */
+export function readCapabilities(path) {
+  if (!path || !existsSync(path)) return {};
+  const table = JSON.parse(readFileSync(path, 'utf8')).capabilities;
+  return isObject(table) ? table : {};
+}
+
 // --- entry point ---------------------------------------------------------------
 
 async function main(argv) {
@@ -269,7 +314,7 @@ async function main(argv) {
   const flag = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
   const path = argv[0];
   if (!path || path.startsWith('--')) {
-    console.error('Usage: validate-content.mjs <content.json> [--target wordpress|astro] [--components <dir>] | --self-test');
+    console.error('Usage: validate-content.mjs <content.json> [--target wordpress|astro] [--sync <cms-sync.json>] [--components <dir>] | --self-test');
     return 1;
   }
   let doc;
@@ -294,6 +339,14 @@ async function main(argv) {
     console.error(`\n${path}: ${errors.length} error(s).`);
     return 1;
   }
+  const syncPath = flag('--sync') || [join(dirname(resolve(path)), 'cms-sync.json'), 'cms-sync.json'].find((p) => existsSync(p));
+  let warnings = [];
+  try {
+    warnings = checkSupport(doc, components, target || doc.target, readCapabilities(syncPath));
+  } catch (err) {
+    warnings = [`${syncPath}: could not be read (${err.message}).`];
+  }
+  for (const w of warnings) console.log(`WARN  ${w}`);
   console.log(`OK    ${path} is valid${target ? ` for ${target}` : ''} (${doc.blocks.length} blocks).`);
   return 0;
 }

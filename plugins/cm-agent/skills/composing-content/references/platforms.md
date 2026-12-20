@@ -16,9 +16,20 @@ Never leave a trail of copies.
 
 ## What the page needs from a host
 
-Nothing. It has no scripts, no remote fonts, no remote images and no links that
-load. Local images are inlined. It works offline, inside a sandboxed frame, and
-when printed. It follows the viewer's light or dark setting. Do not add a
+Nothing. It has no scripts and no links that load. Local images are inlined,
+from their low-res copies in `media/preview/` when those exist (see
+`media.md`). It works offline, inside a sandboxed frame, and when printed.
+
+Two things can reach the network, and only these:
+
+- With `--template`, web fonts the site template names on an allowed font
+  host. Without a template there are none.
+- An image given as a link (a CDN URL) with no preview copy. A browser loads
+  it; a Claude artifact cannot, so save the copy.
+
+Without a template the page follows the viewer's light or dark setting. With
+one it uses the site's own colours. `--no-overlay` shows the post without ID
+badges or insertion points, as a reader will see it. Do not add a
 script, a stylesheet link or a tracker to make it "nicer" on one platform; that
 would break it on the others.
 

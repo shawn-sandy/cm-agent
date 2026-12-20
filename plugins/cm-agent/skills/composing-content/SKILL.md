@@ -2,11 +2,11 @@
 name: composing-content
 description: Composes a blog post as a live visual preview that the author edits in plain speech, placing images, video, embeds, quotes and other components by block ID, then serializes the same document to WordPress block markup or Astro MDX for publishing. Use when the user wants to build, arrange or visually edit a post or page, add or move media and embeds in one, preview a post before publishing, or edit an existing post block by block.
 license: MIT
-compatibility: Requires Node 18+. Media upload and publishing need the target CMS's credentials in the environment.
+compatibility: Requires Node 18+. Low-res preview copies use macOS sips or ImageMagick when present. Media upload and publishing need the target CMS's credentials in the environment.
 metadata:
   author: shawn-sandy
   version: "0.1.0"
-allowed-tools: Read Write Edit Glob Grep Bash(node:*)
+allowed-tools: Read Write Edit Glob Grep Bash(node:*) Bash(sips:*) Bash(magick:*)
 ---
 
 # Composing content
@@ -16,9 +16,10 @@ saying what they want: "put an image above the second paragraph", "make b4 a
 pull quote", "move the list to the end". One document, `content.json`, is the
 source of truth. The preview and every CMS output are generated from it.
 
-**Nothing reaches the CMS while composing.** A file is uploaded only after the
-author confirms where it is going, and the post is published only at the end,
-through `publishing-content` and its own dry run and confirmation.
+**Nothing reaches the CMS while composing.** Attached files stay in a `media/`
+folder beside `content.json`. They are uploaded only in the publish step, after
+the author confirms where each one goes, and the post is published only at the
+end, through `publishing-content` and its own dry run and confirmation.
 
 ## The pieces
 
@@ -44,8 +45,9 @@ References, read when the step needs them:
   how to add a component.
 - [references/platforms.md](references/platforms.md): how to show the preview in
   Claude, ChatGPT and other agents. Read before the first render.
-- [references/media.md](references/media.md): uploading a file to the CMS.
-  Read before any upload.
+- [references/media.md](references/media.md): where attached files live,
+  low-res preview copies, and the upload at publish. Read before the author
+  attaches a file and before publishing.
 - [references/serializers.md](references/serializers.md): the outputs, the
   importer, and adding a CMS target. Read before serializing or importing.
 
@@ -81,6 +83,15 @@ Astro output today, and offer to compose now and publish the text through
 If there is more than one content type, ask which one. Put the content type's
 other fields (date, tags, excerpt) in `meta` as the author gives them.
 
+Look for two more files beside `cms-publish.json`:
+
+- `cms-template/`, made by the `building-site-templates` skill. When it
+  exists, add `--template cms-template` to every render, so the preview is in
+  the site's own content-area styles. When it does not, use the neutral look
+  and mention once that `building-site-templates` can match the site.
+- `cms-sync.json`. The validator reads its `capabilities` table by itself, to
+  know which components the site supports.
+
 ### 3. Build, validate, render
 
 ```bash
@@ -97,7 +108,12 @@ node scripts/validate-content.mjs content.json
 node scripts/render-preview.mjs content.json -o preview.html
 ```
 
-Fix every validation error before rendering. Show the preview the way
+Fix every validation error before rendering. A `WARN` line is not an error: it
+names a block whose component is not native on the target, and how it will
+publish instead (a gallery on Astro becomes a run of images). Tell the author
+when the block is added, not at publish, and carry on if they are happy.
+
+Show the preview the way
 `platforms.md` describes for the platform in use: an artifact in Claude, one
 `preview.html` elsewhere. Then tell the author, in a line or two, that every
 block has an ID they can point at and give two example commands.
@@ -132,13 +148,16 @@ block has an ID they can point at and give two example commands.
    ```
 
    Update the same artifact or overwrite the same file. Never make a new
-   preview per edit.
+   preview per edit. When the author wants to see the post as a reader will,
+   render once with `--no-overlay`, which drops the ID badges, insertion points
+   and change marks; the next edit brings them back.
 7. **Say what changed, by block ID**, in one or two lines: "Moved the list
    **b6** to the end." Mention any removed ID.
 
-A file the author attaches follows `media.md`: the block can show the local
-file in the preview straight away, but name the destination and get a yes
-before uploading or copying it anywhere.
+A file the author attaches follows `media.md`: copy it into `media/`, save a
+low-res copy in `media/preview/` for the preview, and point the block at the
+local file. Upload nothing. A link that already works from the site, such as a
+CDN URL, is kept as it is and never uploaded.
 
 ### 5. Polish the words
 
@@ -156,8 +175,9 @@ links and inline marks in place.
 
 When the author says the post is ready:
 
-1. Make sure `target` is set and every media file is where the CMS needs it
-   (`media.md`).
+1. Make sure `target` is set. Then run the publish step in `media.md`: list
+   each file still in `media/`, name where it will go, get a yes, upload or
+   copy it, and rewrite its block to what the CMS gave back.
 2. Validate for the target. This also checks the output:
 
    ```bash
@@ -187,11 +207,15 @@ Keep `content.json`. It is how the post is edited again later.
 - IDs are never reused and never change when a block moves. Report changes by
   ID.
 - One preview per post, updated in place.
-- The preview loads nothing from the network. Embeds and videos appear as
-  placeholder cards; say so the first time one is added.
+- The preview loads nothing from the network, apart from web fonts a site
+  template names. Embeds and videos appear as placeholder cards; say so the
+  first time one is added.
+- The site template styles the preview only. Never put its CSS in the
+  serialized output.
 - No image without alt text or an explicit decorative mark. The validator
   enforces it; do not work around it with empty or filler alt text.
-- No upload and no publish without a clear yes for that specific action.
+- No upload before the publish step, and no upload or publish without a clear
+  yes for that specific action. Files in `media/preview/` are never published.
 - Never print a credential. Read them from the environment variables named in
   `cms-publish.json`.
 
@@ -202,6 +226,8 @@ Keep `content.json`. It is how the post is edited again later.
 | `apply` reports "there is no block" | The ID does not exist. List the real IDs and ask. The file was not changed. |
 | The validator names a path such as `blocks[4].fields.alt` | Fix that field, asking the author if the value is theirs to give. |
 | A link's host is refused | Name the hosts the component accepts. Offer a button or a paragraph link instead. |
-| `--target wordpress` reports a local file | The media has not been uploaded. Follow `media.md`. |
+| `--target wordpress` reports a local file | Expected until the publish step has run. Follow `media.md`. |
+| The validator prints `WARN` for a block | The component is not native on the target. Say how it will publish, and offer the closest native component. |
+| `--template` is refused | The template folder is incomplete or loads from outside it. Run `building-site-templates`' validator, or render without `--template`. |
 | The author wants a component that does not exist | Offer the closest one. A new component is a folder of data; see `components.md`. |
 | The author wants to undo | Restore `content.prev.json` for the last change. Older versions are not kept. |

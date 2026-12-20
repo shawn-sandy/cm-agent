@@ -1,18 +1,27 @@
 #!/usr/bin/env node
 // Renders content.json as one self-contained HTML preview page: every block in
 // order with its ID badge, an insertion point between blocks, and the blocks
-// that just changed marked. Loads nothing from the network. No dependencies.
+// that just changed marked. No dependencies.
 //
 // Usage:
 //   node render-preview.mjs <content.json> [-o preview.html]
-//        [--highlight <id>[,<id>…]] [--diff <previous.json>] [--components <dir>]
+//        [--highlight <id>[,<id>…]] [--diff <previous.json>]
+//        [--template <cms-template dir>] [--no-overlay] [--components <dir>]
 //   node render-preview.mjs --self-test
 //
+// --template renders the post in the site's content-area styles (a folder made by
+// the building-site-templates skill). --no-overlay drops the ID badges, insertion
+// points and change marks, so the page reads as a visitor will see it.
+// The page loads nothing from the network, except web fonts a template names on
+// an allowed font host. An image with a low-res copy in a `preview/` folder beside
+// it (media/photo.jpg -> media/preview/photo.jpg) is shown from that copy; a remote
+// image uses media/preview/<its file name> beside content.json when that exists.
 // Without -o the page goes to stdout. Exit 1 = the document could not be rendered.
 
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { dirname, extname, join, resolve } from 'node:path';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import {
   escapeHtml, isRemote, loadComponents, loadDoc, renderTemplate, templateData,
 } from './content-model.mjs';
@@ -26,15 +35,88 @@ const MIME = {
 // 1x1 transparent GIF, shown when a local file is missing so the page still renders.
 const MISSING = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 
-/** Local files become data: URLs so the page is one file. URLs pass through. */
+const dataUrl = (path) => `data:${MIME[extname(path).toLowerCase()]};base64,${readFileSync(path).toString('base64')}`;
+
+/** The low-res preview copy of a file, if one was saved: <dir>/preview/<same name>, any image type. */
+function previewCopy(dir, name) {
+  const stem = basename(name, extname(name));
+  return ['.webp', '.jpg', '.jpeg', '.png'].map((ext) => join(dir, 'preview', stem + ext)).find((p) => existsSync(p));
+}
+
+/**
+ * Local files become data: URLs so the page is one file. A saved preview copy is
+ * used in place of the full-size file. Remote URLs with no copy pass through.
+ */
 export function inlineMedia(baseDir) {
   return (value) => {
-    if (isRemote(value)) return /^https?:\/\//i.test(value) ? value : MISSING;
+    if (isRemote(value)) {
+      if (!/^https?:\/\//i.test(value)) return MISSING;
+      let name = '';
+      try { name = decodeURIComponent(basename(new URL(value).pathname)); } catch { /* not a URL we can name a copy for */ }
+      const copy = name && previewCopy(join(baseDir, 'media'), name);
+      return copy ? dataUrl(copy) : value;
+    }
     const path = resolve(baseDir, value);
-    const type = MIME[extname(path).toLowerCase()];
-    if (!type || !existsSync(path)) return MISSING;
-    return `data:${type};base64,${readFileSync(path).toString('base64')}`;
+    if (!MIME[extname(path).toLowerCase()]) return MISSING;
+    const copy = previewCopy(dirname(path), path);
+    if (copy) return dataUrl(copy);
+    return existsSync(path) ? dataUrl(path) : MISSING;
   };
+}
+
+// --- site template ---------------------------------------------------------------
+
+const DEFAULT_SHELL = '<div class="cm-content">\n<!-- cm:blocks -->\n</div>';
+const SHELL_RE = /^<(div|article|section|main) class="[^"<>]*\bcm-content\b[^"<>]*">\s*<!-- cm:blocks -->\s*<\/\1>$/;
+const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com', 'cdnjs.cloudflare.com', 'unpkg.com'];
+
+/** HTTPS on a host a Claude artifact may load fonts from. */
+export function isFontUrl(url) {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && (FONT_HOSTS.includes(u.hostname) || (u.hostname === 'cdn.jsdelivr.net' && u.pathname.startsWith('/npm/')));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Turns a cms-template's files into what the page needs. The full check is
+ * building-site-templates' validate-template.mjs; this refuses what would break
+ * out of the page or load from anywhere but a font host.
+ * @param {Record<string, string>} files tokens.css, components.css, shell.html, template.json
+ * @returns {{head: string, shell: string}}
+ */
+export function useTemplate(files) {
+  for (const name of ['tokens.css', 'components.css', 'shell.html']) {
+    if (typeof files[name] !== 'string') throw new Error(`The template has no ${name}.`);
+  }
+  const shell = files['shell.html'].trim();
+  if (!SHELL_RE.test(shell)) throw new Error('The template\'s shell.html must be one bare .cm-content container holding only <!-- cm:blocks -->.');
+  const css = `${files['tokens.css']}\n${files['components.css']}`;
+  // ponytail: no CSS parser here. Anything that could hide a URL or end the <style> is refused outright.
+  if (/[<\\]/.test(css)) throw new Error('The template\'s CSS contains "<" or a backslash. Run validate-template.mjs on it.');
+  for (const [url] of css.replace(/data:[^\s"')]+/gi, '').matchAll(/(?:[a-z][a-z0-9+.-]*:)?\/\/[^\s"'()]+/gi)) {
+    if (!isFontUrl(url)) throw new Error(`The template's CSS points at ${url}, which is not an allowed font host.`);
+  }
+  let fonts = [];
+  try { fonts = JSON.parse(files['template.json'] || '{}').fonts || []; } catch { throw new Error('The template\'s template.json is not JSON.'); }
+  const hrefs = [...new Set((Array.isArray(fonts) ? fonts : []).map((f) => f?.href).filter(isFontUrl))];
+  const links = hrefs.map((h) => `<link rel="stylesheet" href="${escapeHtml(h)}">\n`).join('');
+  // The page's own chrome follows the site's colours, so badges and notes stay readable on any background.
+  const chrome = ':root{--bg:var(--cm-background);--fg:var(--cm-text);--muted:var(--cm-muted,var(--cm-text));--line:var(--cm-rule);' +
+    '--link:var(--cm-link);--hl:color-mix(in srgb,var(--cm-accent) 14%,var(--cm-background))}';
+  return { head: `${links}<style>\n${files['tokens.css'].trim()}\n${files['components.css'].trim()}\n${chrome}\n</style>`, shell };
+}
+
+/** Reads a cms-template/ folder. */
+export function readTemplate(dir) {
+  const files = {};
+  for (const name of ['tokens.css', 'components.css', 'shell.html', 'template.json']) {
+    const path = join(dir, name);
+    if (existsSync(path)) files[name] = readFileSync(path, 'utf8');
+  }
+  return useTemplate(files);
 }
 
 /** Longest run of IDs that keeps its order in both lists; anything outside it moved. */
@@ -73,14 +155,16 @@ export function diffDocs(previous, current) {
 }
 
 /**
- * @param {{components?: object, baseDir?: string, highlight?: string[], previous?: object}} [opts]
+ * @param {{components?: object, baseDir?: string, highlight?: string[], previous?: object,
+ *   template?: {head: string, shell: string}, overlay?: boolean}} [opts] overlay defaults to true
  * @returns {string} the whole HTML page
  */
 export function renderPreview(doc, opts = {}) {
   const components = opts.components || loadComponents();
   const media = inlineMedia(opts.baseDir || process.cwd());
-  const diff = opts.previous ? diffDocs(opts.previous, doc) : { changed: new Map(), removed: [] };
-  for (const id of opts.highlight || []) if (!diff.changed.has(id)) diff.changed.set(id, 'changed');
+  const overlay = opts.overlay !== false;
+  const diff = overlay && opts.previous ? diffDocs(opts.previous, doc) : { changed: new Map(), removed: [] };
+  for (const id of (overlay && opts.highlight) || []) if (!diff.changed.has(id)) diff.changed.set(id, 'changed');
 
   const parts = [];
   doc.blocks.forEach((block, i) => {
@@ -91,6 +175,7 @@ export function renderPreview(doc, opts = {}) {
       : `<p class="ph">Unknown component "${escapeHtml(block.type)}"</p>`;
     const label = component ? component.label : block.type;
     const id = escapeHtml(block.id);
+    if (!overlay) { parts.push(body); return; }
     parts.push(
       `<section class="block${why ? ' changed' : ''}" id="${id}" tabindex="0" aria-label="Block ${id}, ${escapeHtml(label)}${why ? `, ${why} just now` : ''}">` +
       `<span class="id">${id}</span><span class="kind">${escapeHtml(label)}</span>\n${body}\n` +
@@ -103,7 +188,12 @@ export function renderPreview(doc, opts = {}) {
   const notes = [];
   if (diff.changed.size) notes.push(`Changed: ${[...diff.changed.keys()].join(', ')}.`);
   if (diff.removed.length) notes.push(`Removed: ${diff.removed.join(', ')}.`);
-  return renderTemplate(readFileSync(PAGE, 'utf8'), { title: doc.title || 'Untitled post', summary: notes.join(' '), blocks: parts.join('\n') }, 'html');
+  const title = doc.title || 'Untitled post';
+  const inner = `<h1 class="post-title cm-heading">${escapeHtml(title)}</h1>\n${parts.join('\n')}`;
+  return renderTemplate(readFileSync(PAGE, 'utf8'), {
+    title, overlay, summary: notes.join(' '), template: Boolean(opts.template), head: opts.template?.head || '',
+    content: (opts.template?.shell || DEFAULT_SHELL).replace('<!-- cm:blocks -->', () => inner),
+  }, 'html');
 }
 
 /** Every src and href that would load from the network. Empty for a self-contained page. */
@@ -137,7 +227,7 @@ function selfTest() {
   check('every ID has a badge, in order', doc.blocks.every((b) => plain.includes(`<span class="id">${b.id}</span>`)) &&
     plain.indexOf('id="b4"') < plain.indexOf('id="b1"') && plain.indexOf('id="b1"') < plain.indexOf('id="b2"'));
   check('an insertion point follows each block', (plain.match(/class="slot"/g) || []).length === 5 && plain.includes('insert point 5'));
-  check('the title is escaped', plain.includes('<title>Preview: A &amp; B</title>') && plain.includes('<h1 class="post-title">A &amp; B</h1>'));
+  check('the title is escaped', plain.includes('<title>Preview: A &amp; B</title>') && plain.includes('<h1 class="post-title cm-heading">A &amp; B</h1>'));
   check('nothing loads from the network', networkRefs(plain).length === 0, networkRefs(plain).join(', '));
   check('inline links lose their href', plain.includes('<u class="link">link</u>') && !plain.includes('href="https://example.com/x"'));
   check('embeds are placeholder cards showing the link as text', plain.includes('<strong>Embed (instagram)</strong><span class="url">https://www.instagram.com/p/abc/</span>'));
@@ -165,6 +255,51 @@ function selfTest() {
   check('an empty document says so', empty.includes('No blocks yet'));
   check('networkRefs catches a remote src', networkRefs('<img src="https://example.com/a.png"><script src=//cdn.example.com/x.js>').length === 2);
 
+  check('without a template the neutral look and one container are used', plain.includes('The neutral look') && (plain.match(/class="cm-content"/g) || []).length === 1);
+  const bare = renderPreview(doc, { components, previous, highlight: ['b1'], overlay: false });
+  check('--no-overlay removes every badge, insertion point and mark', !/class="(id|slot|legend|summary|block[ "])/.test(bare) && !bare.includes('<body class="overlay">') && bare.includes('<p>Four</p>'));
+
+  const files = {
+    'tokens.css': ':root { --cm-text: #222222; --cm-background: #fdfbf7; --cm-link: #1d4ed8; --cm-accent: #e76f51; --cm-rule: #e0dcd3; --cm-content-width: 680px; }',
+    'components.css': '.cm-content { max-width: var(--cm-content-width); }\n.cm-paragraph { margin: 0; }',
+    'shell.html': '<article class="cm-content site-post">\n<!-- cm:blocks -->\n</article>\n',
+    'template.json': JSON.stringify({ version: 1, fonts: [
+      { family: 'Inter', source: 'google', href: 'https://fonts.googleapis.com/css2?family=Inter&display=swap' },
+      { family: 'Bad', source: 'google', href: 'https://fonts.example.com/x.css' },
+    ] }),
+  };
+  const styled = renderPreview(doc, { components, template: useTemplate(files) });
+  check('--template inlines the tokens and component styles', styled.includes('--cm-background: #fdfbf7;') && styled.includes('.cm-paragraph { margin: 0; }') && !styled.includes('The neutral look'));
+  check('--template wraps the blocks in its shell', styled.includes('<article class="cm-content site-post">\n<h1 class="post-title cm-heading">') && styled.indexOf('id="b6"') < styled.indexOf('</article>'));
+  check('--template loads only its allowed font host', networkRefs(styled).join() === 'https://fonts.googleapis.com/css2?family=Inter&amp;display=swap', networkRefs(styled).join());
+  const refused = (name, change, expected) => {
+    let message = '';
+    try { useTemplate({ ...files, ...change }); } catch (err) { message = err.message; }
+    check(name, message.includes(expected), message);
+  };
+  refused('a template that loads from another host is refused', { 'components.css': '.cm-image { background: url(https://tracker.example.com/p.gif); }' }, 'not an allowed font host');
+  refused('a template with a protocol-relative URL is refused', { 'tokens.css': '@import "//evil.example/x.css";' }, 'not an allowed font host');
+  refused('a template with markup in its CSS is refused', { 'components.css': '</style><script>x</script>' }, 'contains "<"');
+  refused('a template with a CSS escape is refused', { 'components.css': '.a { background: u\\72l(x); }' }, 'backslash');
+  refused('a shell with page chrome is refused', { 'shell.html': '<div class="cm-content"><nav></nav><!-- cm:blocks --></div>' }, 'one bare .cm-content container');
+  refused('a template with a missing file is refused', { 'tokens.css': undefined }, 'has no tokens.css');
+  const tmp = mkdtempSync(join(tmpdir(), 'cm-preview-'));
+  try {
+    mkdirSync(join(tmp, 'media', 'preview'), { recursive: true });
+    writeFileSync(join(tmp, 'media', 'photo.jpg'), 'FULL');
+    writeFileSync(join(tmp, 'media', 'preview', 'photo.webp'), 'SMALL');
+    writeFileSync(join(tmp, 'media', 'plain.png'), 'ONLY');
+    const media = inlineMedia(tmp);
+    const small = `data:image/webp;base64,${Buffer.from('SMALL').toString('base64')}`;
+    check('a local image is shown from its preview copy', media('media/photo.jpg') === small, media('media/photo.jpg'));
+    check('a remote image is shown from its preview copy', media('https://cdn.example.com/img/photo.jpg?w=2000') === small);
+    check('a local image with no copy is inlined whole', media('media/plain.png') === `data:image/png;base64,${Buffer.from('ONLY').toString('base64')}`);
+    check('a remote image with no copy keeps its URL', media('https://cdn.example.com/img/other.jpg') === 'https://cdn.example.com/img/other.jpg');
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+  check('an embedded font and a font host pass', Boolean(useTemplate({ ...files, 'components.css': '@font-face { src: url(data:font/woff2;base64,AA//8A); }\n@import url(https://fonts.googleapis.com/css2?family=Inter);' })));
+
   if (failures.length) {
     for (const f of failures) console.error(`FAIL  ${f}`);
     console.error(`\n${failures.length} self-test failure(s).`);
@@ -181,7 +316,7 @@ function main(argv) {
   const flag = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
   const path = argv[0];
   if (!path || path.startsWith('-')) {
-    console.error('Usage: render-preview.mjs <content.json> [-o preview.html] [--highlight <ids>] [--diff <previous.json>] [--components <dir>] | --self-test');
+    console.error('Usage: render-preview.mjs <content.json> [-o preview.html] [--highlight <ids>] [--diff <previous.json>] [--template <dir>] [--no-overlay] [--components <dir>] | --self-test');
     return 1;
   }
   try {
@@ -190,6 +325,8 @@ function main(argv) {
       baseDir: dirname(resolve(path)),
       highlight: flag('--highlight') ? flag('--highlight').split(',').map((s) => s.trim()).filter(Boolean) : [],
       previous: flag('--diff') ? loadDoc(flag('--diff')) : undefined,
+      template: flag('--template') ? readTemplate(flag('--template')) : undefined,
+      overlay: !argv.includes('--no-overlay'),
     });
     if (flag('-o')) {
       writeFileSync(flag('-o'), html);

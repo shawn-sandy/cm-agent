@@ -6,6 +6,10 @@
     "header",
     "section title"
   ],
+  "support": {
+    "wordpress": "native",
+    "astro": "native"
+  },
   "fields": [
     {
       "name": "text",

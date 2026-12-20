@@ -9,6 +9,7 @@ component means adding one folder. No script changes.
 - The first set
 - A component folder
 - The manifest
+- Support
 - Field types
 - Templates
 - Adding a component
@@ -41,6 +42,7 @@ assets/components/image/
   "name": "image",
   "label": "Image",
   "aliases": ["photo", "picture", "pic", "screenshot"],
+  "support": { "wordpress": "native", "astro": "native" },
   "fields": [
     { "name": "src", "type": "media", "required": true, "ask": "Which image? Attach a file or give its URL." },
     { "name": "alt", "type": "string", "required": true, "requiredUnless": "decorative", "ask": "Describe the image for someone who cannot see it, or say it is decorative." },
@@ -55,6 +57,7 @@ assets/components/image/
 | `name` | The block `type`. Must equal the folder name. |
 | `label` | The name shown in the preview. |
 | `aliases` | Words the author might say for it ("photo", "IG post"). |
+| `support` | One entry per target: `native`, `fallback-<how>` or `unsupported`. See "Support" below. |
 | `fields[].name`, `type` | The field and its type, from the table below. |
 | `fields[].required` | The block is invalid without it. |
 | `fields[].requiredUnless` | Names a boolean field that waives `required` when true. |
@@ -64,6 +67,30 @@ assets/components/image/
 | `fields[].hosts` | For a `url`: an object of allowed host to provider slug, such as `{ "youtu.be": "youtube" }`. Hosts are matched without `www.`. |
 | `fields[].fields` | For `items`: the fields of each item. |
 | `siteComponents` | Optional. `{ "package": "astro-embed", "imports": { "youtube": "YouTube" } }` maps a provider to a component from a package the Astro site may have. |
+
+## Support
+
+`support` says how faithfully each target can publish the component:
+
+| Value | Meaning |
+| --- | --- |
+| `native` | The target has this component. It publishes as composed. |
+| `fallback-<how>` | It publishes as something simpler, named by `<how>`: a gallery on Astro is `fallback-images`, an embed is `fallback-link`. |
+| `unsupported` | The target cannot take it at all. |
+
+`validate-content.mjs` prints a `WARN` line for every block that is not
+`native` on the document's target (or `--target`). It is a warning while the
+author composes, never an error.
+
+A site can know better than the manifest. When `cms-sync.json` sits beside
+`content.json` or in the working folder (or is named with `--sync`), its
+`capabilities` table wins, keyed by component name:
+
+```json
+{ "capabilities": { "embed": "native", "gallery": "unsupported" } }
+```
+
+A component with no entry for a target is treated as `native`.
 
 ## Field types
 
@@ -102,7 +129,11 @@ some derived values:
 Rules for each target:
 
 - **`preview.html`** must load nothing: no remote `src` or `href`, no scripts.
-  Show embeds and videos as a placeholder card with the link as text.
+  Show embeds and videos as a placeholder card with the link as text. Put the
+  component's class from the site template contract on its outer element
+  (`cm-image` on the image's `figure`, `cm-quote` on the `blockquote`), so a
+  site template can style it. The classes are listed in
+  `building-site-templates`; a new component uses `cm-<name>`.
 - **`wordpress.html`** must be core block markup exactly as the block editor
   saves it, or the editor will flag the block as invalid. Use `core/embed` for
   embeds, never a `<script>` tag. Write the attribute comment with
@@ -113,8 +144,8 @@ Rules for each target:
 ## Adding a component
 
 1. Create `assets/components/<name>/component.json` with `name`, `label`,
-   `aliases` and `fields`. Give an `ask` only to the fields the author must be
-   asked for.
+   `aliases`, `support` and `fields`. Give an `ask` only to the fields the
+   author must be asked for.
 2. Add `preview.html`, `wordpress.html` and `astro.mdx` beside it.
 3. Write a one-block document that uses it and run:
 

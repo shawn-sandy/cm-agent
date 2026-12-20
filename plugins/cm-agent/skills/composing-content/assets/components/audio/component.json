@@ -7,6 +7,10 @@
     "recording",
     "mp3"
   ],
+  "support": {
+    "wordpress": "native",
+    "astro": "fallback-html"
+  },
   "fields": [
     {
       "name": "src",

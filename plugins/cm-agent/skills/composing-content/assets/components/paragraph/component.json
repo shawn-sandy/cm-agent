@@ -6,6 +6,10 @@
     "para",
     "sentence"
   ],
+  "support": {
+    "wordpress": "native",
+    "astro": "native"
+  },
   "fields": [
     {
       "name": "text",

@@ -8,6 +8,10 @@
     "numbered list",
     "checklist"
   ],
+  "support": {
+    "wordpress": "native",
+    "astro": "native"
+  },
   "fields": [
     {
       "name": "items",

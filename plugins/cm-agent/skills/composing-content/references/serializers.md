@@ -56,8 +56,9 @@ Things to know:
   link into the player through its own oEmbed list. No `<script>` tag is ever
   written. Whether a provider renders is up to the site: Instagram, for
   example, needs a plugin on current WordPress, and until then shows the link.
-- Media must be uploaded first. The validator refuses `--target wordpress`
-  while an image or audio `src` is still a local file. See `media.md`.
+- Media must be uploaded first, in the publish step. The validator refuses
+  `--target wordpress` while an image or audio `src` is still a local file.
+  See `media.md`. An image link that already works is written as it is.
 - `mediaId` becomes the block's `id` and the `wp-image-<id>` class, which lets
   WordPress serve responsive sizes.
 

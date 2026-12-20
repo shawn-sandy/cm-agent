@@ -9,48 +9,67 @@
 @media (prefers-color-scheme:dark){:root{--bg:#161616;--fg:#ececec;--muted:#b3b3b3;--line:#3a3a3a;--accent:#2b5cd6;--link:#9db8ff;--hl:#3a3220;--code:#242424}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-main{max-width:42rem;margin:0 auto;padding:1.5rem 1rem 4rem}
-h1.post-title{font-size:1.9rem;line-height:1.2;margin:1rem 0 .5rem;padding-left:3.25rem}
-.legend,.summary{font-size:.85rem;color:var(--muted);border:1px solid var(--line);border-radius:8px;padding:.5rem .75rem;margin:.5rem 0}
+main{max-width:calc(var(--cm-content-width,38rem) + 4rem);margin:0 auto;padding:1.5rem 0 4rem}
+.legend,.summary{font-size:.85rem;color:var(--muted);border:1px solid var(--line);border-radius:8px;padding:.5rem .75rem;margin:.5rem 1rem}
 .summary{background:var(--hl);color:var(--fg)}
-.block{position:relative;border:1px solid transparent;border-radius:8px;padding:.5rem .75rem .5rem 3.25rem;margin:.25rem 0;overflow-wrap:anywhere}
+.block{position:relative;border:1px solid transparent;border-radius:8px;padding:.5rem .75rem .5rem 3.25rem;overflow-wrap:anywhere}
+.cm-content>.block,.cm-content>.slot{margin-top:.25rem;margin-bottom:.25rem}
 .block:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .block.changed{background:var(--hl);border-color:var(--line)}
-.block>:first-child+*{margin-top:0}
-.block h2,.block h3,.block h4,.block p,.block ul,.block ol,.block figure,.block blockquote,.block pre{margin:.25rem 0}
-.id{position:absolute;left:.5rem;top:.6rem;background:var(--accent);color:#fff;font:600 .75rem/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:.25rem .4rem;border-radius:4px}
-.kind,.chg{display:block;font-size:.75rem;color:var(--muted)}
-.chg{font-weight:600;color:var(--fg)}
-.slot{font-size:.75rem;color:var(--muted);text-align:center;border-top:1px dashed var(--line);margin:.25rem 0;padding-top:.15rem}
-.ph{display:grid;gap:.25rem;border:1px dashed var(--line);border-radius:8px;padding:1.25rem;text-align:center;color:var(--muted)}
+.block>*{margin-top:.25rem;margin-bottom:.25rem}
+.id{position:absolute;left:.5rem;top:.6rem;margin:0;background:var(--accent);color:#fff;font:600 .75rem/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:.25rem .4rem;border-radius:4px}
+.kind,.chg{display:block;font:400 .75rem/1.6 system-ui,sans-serif;color:var(--muted)}
+.chg,.changed .kind{color:var(--fg)}
+.chg{font-weight:600}
+.slot{font:400 .75rem/1.6 system-ui,sans-serif;color:var(--muted);text-align:center;border-top:1px dashed var(--line);padding-top:.15rem}
+.ph{border:1px dashed var(--line);border-radius:8px;padding:1.25rem;text-align:center;color:var(--muted)}
 .url{font:.85rem ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
-.btn{display:inline-block;background:var(--accent);color:#fff;border-radius:6px;padding:.4rem .9rem;font-weight:600}
 .link{color:var(--link);text-decoration:underline}
-img{max-width:100%;height:auto;border-radius:6px}
-figure{margin:0}
-figcaption{font-size:.85rem;color:var(--muted)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(8rem,1fr));gap:.5rem}
-blockquote{border-left:4px solid var(--line);margin:0;padding-left:1rem}
-blockquote.pull{border:0;padding:0;font-size:1.3rem;text-align:center}
-cite{display:block;font-size:.85rem;color:var(--muted)}
-.callout{border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:6px;padding:.5rem .75rem}
-pre{background:var(--code);border-radius:6px;padding:.75rem;overflow:auto;font:.85rem/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
-hr{border:0;border-top:2px solid var(--line);margin:.75rem 0}
+img{max-width:100%;height:auto}
+pre{overflow:auto}
 audio{width:100%}
 .empty{color:var(--muted);text-align:center;padding:2rem 0}
-@media (max-width:30rem){.block{padding-left:.75rem;padding-top:2rem}h1.post-title{padding-left:.75rem}}
+.overlay h1.post-title{padding-left:3.25rem}
+@media (max-width:30rem){.block{padding-left:.75rem;padding-top:2rem}.overlay h1.post-title{padding-left:.75rem}}
 @media (prefers-reduced-motion:reduce){*{transition:none;animation:none}}
 @media print{.legend,.slot,.id,.kind{display:none}}
 </style>
+{{^template}}
+<style>
+/* The neutral look, used when the site has no cms-template/ folder. */
+.cm-content{padding:0 1rem}
+.cm-content>*{margin-top:.75rem;margin-bottom:.75rem}
+h1.post-title{font-size:1.9rem;line-height:1.2}
+.cm-heading{line-height:1.25}
+.cm-image,.cm-gallery,.cm-video,.cm-audio,.cm-embed{margin-left:0;margin-right:0}
+.cm-image img,.cm-gallery img{border-radius:6px}
+figcaption{font-size:.85rem;color:var(--muted)}
+.cm-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(8rem,1fr));gap:.5rem}
+.cm-gallery figcaption{grid-column:1/-1}
+.cm-video,.cm-embed{border:1px dashed var(--line);border-radius:8px;padding:1.25rem;text-align:center;color:var(--muted)}
+.cm-video p,.cm-embed p{margin:.25rem 0}
+.cm-quote{border-left:4px solid var(--line);margin-left:0;margin-right:0;padding-left:1rem}
+.cm-quote.pull{border:0;padding:0;font-size:1.3rem;text-align:center}
+.cm-quote p{margin:0}
+.cm-quote cite{display:block;font-size:.85rem;color:var(--muted)}
+.cm-callout{border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:6px;padding:.5rem .75rem}
+.cm-callout p{margin:0}
+.cm-button{display:inline-block;background:var(--accent);color:#fff;border-radius:6px;padding:.4rem .9rem;font-weight:600}
+.cm-code{background:var(--code);border-radius:6px;padding:.75rem;overflow:auto;font:.85rem/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+.cm-divider{border:0;border-top:2px solid var(--line)}
+</style>
+{{/template}}
+{{{head}}}
 </head>
-<body>
+<body{{#overlay}} class="overlay"{{/overlay}}>
 <main>
+{{#overlay}}
 <p class="legend">Say things like "image above b3", "move b4 to the end" or "make b2 a quote". Each block has an ID; "insert point 2" is the gap after the second block.</p>
+{{/overlay}}
 {{#summary}}
 <p class="summary" role="status">{{summary}}</p>
 {{/summary}}
-<h1 class="post-title">{{title}}</h1>
-{{{blocks}}}
+{{{content}}}
 </main>
 </body>
 </html>

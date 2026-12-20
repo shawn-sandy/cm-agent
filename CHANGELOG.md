@@ -70,6 +70,17 @@ Plugin versions and the marketplace catalog version move together — see
   with anything unrecognised kept as a raw `html` block).
 - References for the content model, components, editing by voice, media
   upload, serializers and platforms.
+- Media stays local until publish: attached files live in `media/` beside
+  `content.json`, the preview shows low-res copies from `media/preview/` that
+  are never published, links that already work are kept and never uploaded,
+  and the upload and URL rewrite happen in the publish step.
+- Each component manifest has a per-target `support` entry.
+  `validate-content.mjs` warns while composing when a block is not native on
+  the target, with `cms-sync.json` `capabilities` taking precedence.
+- `render-preview.mjs --template <dir>` renders the post in a
+  `building-site-templates` template, and `--no-overlay` shows it without ID
+  badges or insertion points. Component previews use the template class
+  contract.
 - CI runs the five new self-tests.
 
 ### Verification and limitations
@@ -82,11 +93,15 @@ Plugin versions and the marketplace catalog version move together — see
 - The preview page passed an axe run in light and dark mode except for
   heading order, which depends on the post's own headings.
 - Not yet checked: a full spoken session in Claude and in ChatGPT.
-- Not yet built: the composer blueprint's 2026-12-20 amendments. Media is
-  still uploaded when the author confirms, not held in `media/` until
-  publish; there are no low-res preview copies, no per-target `support`
-  entries or compose-time warnings, and the preview has no `--template` or
-  `--no-overlay` option.
+- The blueprint's 2026-12-20 amendments were checked the same way: an
+  attached photo stayed in `media/` with a 680px copy in `media/preview/` and
+  nothing in the media library; the publish step then uploaded it (201) and
+  left an existing site image link unchanged, and the draft opened in the
+  block editor with all 12 blocks valid. The templated, reader and neutral
+  previews had no overflow at 375px.
+- With a site template the preview uses the site's own colours, so axe
+  reports what the site would: the fixture template's white-on-accent button
+  fails contrast. Without a template the preview passed.
 - WordPress and Astro are the only targets. Whether an embed renders on a
   WordPress site depends on that site's oEmbed providers.
 

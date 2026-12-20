@@ -101,8 +101,13 @@ allowed hosts for video and embed links. Each error names the exact path, for
 example `blocks[4].fields.alt: is required unless `decorative` is true.`
 
 With `--target` it also checks what that CMS cannot take (WordPress needs every
-media file uploaded first) and then serializes the document and checks the
-output. Validate after every edit and before every render.
+media file uploaded, which happens in the publish step) and then serializes the
+document and checks the output. Validate after every edit and before every
+render.
+
+For the document's target it also prints a `WARN` line for each block whose
+component is not native there. A warning does not fail validation. See
+"Support" in `components.md`.
 
 ## Inline text
 

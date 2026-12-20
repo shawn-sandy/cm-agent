@@ -11,6 +11,10 @@
     "bluesky post",
     "social post"
   ],
+  "support": {
+    "wordpress": "native",
+    "astro": "fallback-link"
+  },
   "fields": [
     {
       "name": "url",

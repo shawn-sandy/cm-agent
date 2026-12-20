@@ -8,5 +8,9 @@
     "horizontal rule",
     "break"
   ],
+  "support": {
+    "wordpress": "native",
+    "astro": "native"
+  },
   "fields": []
 }
