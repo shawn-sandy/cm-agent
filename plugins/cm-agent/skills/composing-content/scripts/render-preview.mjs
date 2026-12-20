@@ -88,6 +88,40 @@ export function isFontUrl(url) {
 }
 
 /**
+ * Every place a stylesheet can name a URL, read the way a browser reads CSS: comments are skipped,
+ * and a string ends at its quote or at a line break. `must` is true where the value is certainly a
+ * URL: inside url(), after @import, or inside image-set(). Assumes no backslash escapes.
+ * @returns {{url: string, must: boolean}[]}
+ */
+export function cssUrls(css) {
+  const found = [];
+  let statement = '';
+  for (let i = 0; i < css.length;) {
+    const c = css[i];
+    if (c === '/' && css[i + 1] === '*') {
+      const end = css.indexOf('*/', i + 2);
+      i = end < 0 ? css.length : end + 2;
+    } else if (c === '"' || c === "'") {
+      let end = i + 1;
+      while (end < css.length && css[end] !== c && css[end] !== '\n') end++;
+      found.push({ url: css.slice(i + 1, end), must: /@import|image-set\s*\(|url\(\s*$/i.test(statement) });
+      i = end + 1;
+    } else if (/^url\(/i.test(css.slice(i, i + 4))) {
+      let at = i + 4;
+      while (/\s/.test(css[at] ?? '')) at++;
+      if (css[at] === '"' || css[at] === "'") { statement += 'url('; i = at; continue; }
+      const end = css.indexOf(')', at);
+      found.push({ url: css.slice(at, end < 0 ? css.length : end), must: true });
+      i = end < 0 ? css.length : end + 1;
+    } else {
+      statement = c === ';' || c === '{' || c === '}' ? '' : statement + c;
+      i++;
+    }
+  }
+  return found;
+}
+
+/**
  * Turns a cms-template's files into what the page needs. The full check is
  * building-site-templates' validate-template.mjs; this refuses what would break
  * out of the page or load from anywhere but a font host.
@@ -101,26 +135,17 @@ export function useTemplate(files) {
   const shell = files['shell.html'].trim();
   if (!SHELL_RE.test(shell)) throw new Error('The template\'s shell.html must be one bare .cm-content container holding only <!-- cm:blocks -->.');
   const css = `${files['tokens.css']}\n${files['components.css']}`;
-  // ponytail: no CSS parser here. Anything that could hide a URL or end the <style> is refused outright.
+  // Backslash escapes and "<" are refused outright, so the scan below never has to decode anything.
   if (/[<\\]/.test(css)) throw new Error('The template\'s CSS contains "<" or a backslash. Run validate-template.mjs on it.');
-  const refuse = (url) => { throw new Error(`The template's CSS points at ${url}, which is not an allowed font host.`); };
-  // A URL must be a path inside the template, an inline font or image, or an allowed font host.
-  // Browsers drop tabs and newlines inside a URL and read "http:host" as "http://host", so whitespace goes first.
-  const checkUrl = (raw) => {
-    const url = raw.replace(/\s/g, '');
-    const local = !/^[a-z][a-z0-9+.-]*:/i.test(url) && !url.startsWith('//');
-    if (!local && !/^data:(?:font|image)\//i.test(url) && !isFontUrl(url)) refuse(url);
-  };
-  for (const m of css.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))/gi)) checkUrl(m[1] ?? m[2] ?? m[3]);
-  // @import and image-set() also take a bare string as a URL, so every quoted string in the sheet is read.
-  // ponytail: no tokenizer. A string is treated as a URL when it starts like one a browser would fetch;
-  // other text ("Note: ...") passes. Use a CSS parser if templates ever come from untrusted authors.
-  for (const m of css.matchAll(/"([^"]*)"|'([^']*)'/g)) {
-    const text = (m[1] ?? m[2]).replace(/\s/g, '');
-    if (/^(?:\/\/|(?:https?|ftp|file|blob|data):)/i.test(text)) checkUrl(text);
-  }
-  for (const [url] of css.replace(/data:[^\s"')]+/gi, '').matchAll(/(?:[a-z][a-z0-9+.-]*:)?\/\/[^\s"'()]+/gi)) {
-    if (!isFontUrl(url)) refuse(url);
+  for (const { url, must } of cssUrls(css)) {
+    // Browsers drop tabs and newlines inside a URL and read "http:host" as "http://host", so whitespace goes first.
+    const text = url.replace(/\s/g, '');
+    const scheme = /^[a-z][a-z0-9+.-]*:/i.test(text) || text.startsWith('//');
+    // A string that is not in a URL position ("Note: read this") only counts when it starts like something fetchable.
+    if (!scheme || (!must && !/^(?:\/\/|(?:https?|ftp|file|blob|data):)/i.test(text))) continue;
+    if (!/^data:(?:font|image)\//i.test(text) && !isFontUrl(text)) {
+      throw new Error(`The template's CSS points at ${text}, which is not an allowed font host.`);
+    }
   }
   let fonts = [];
   try { fonts = JSON.parse(files['template.json'] || '{}').fonts || []; } catch { throw new Error('The template\'s template.json is not JSON.'); }
@@ -309,6 +334,10 @@ function selfTest() {
   refused('@import with a semicolon in its address is refused', { 'tokens.css': '@import "http:evil.example/a;b.css";' }, 'not an allowed font host');
   refused('image-set with a brace in its address is refused', { 'components.css': '.a { background: image-set("https:evil.example/a}b.png" 1x); }' }, 'not an allowed font host');
   check('ordinary strings in CSS pass', (() => { try { useTemplate({ ...files, 'components.css': '.a::before { content: "Note: read; this }"; font-family: "Source Sans 3"; }' }); return true; } catch { return false; } })());
+  refused('a comment with an apostrophe cannot hide an address', { 'tokens.css': "/* don't */ @import \"http:evil.example/a.css\"; .a::after { content: 'x'; }" }, 'not an allowed font host');
+  refused('a string cut short by a line break cannot hide an address', { 'components.css': '.a { content: "open\n; } @import "http:evil.example/a.css"; .b { content: "x"; }' }, 'not an allowed font host');
+  refused('@import of any scheme is refused', { 'tokens.css': '@import "gopher:evil.example/a.css";' }, 'not an allowed font host');
+  check('an address inside a comment is ignored', (() => { try { useTemplate({ ...files, 'components.css': '/* was url(http:old.example/x.png) and "http:old.example" */ .a { color: red; }' }); return true; } catch { return false; } })());
   refused('a data: stylesheet is refused', { 'components.css': '.a { background: url("data:text/css,x"); }' }, 'not an allowed font host');
   check('a relative url() and an inline image pass', (() => { try { useTemplate({ ...files, 'components.css': '.a { background: url(img/bg.png), url("data:image/png;base64,AAAA"); }' }); return true; } catch { return false; } })());
   refused('a template with markup in its CSS is refused', { 'components.css': '</style><script>x</script>' }, 'contains "<"');
