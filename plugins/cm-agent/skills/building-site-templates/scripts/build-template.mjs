@@ -13,7 +13,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { REQUIRED_TOKENS, validateTemplate, report, isAllowedUrl } from './validate-template.mjs';
+import { REQUIRED_TOKENS, validateTemplate, report, isAllowedFontHref } from './validate-template.mjs';
 
 const DEFAULTS = {
   text: '#1a1a1a', background: '#ffffff', link: '#2b5cd6', accent: null, rule: '#d8d8d8',
@@ -162,7 +162,7 @@ export function fromWebsite(extract) {
 }
 
 function fontEntries(tokens, inputFonts) {
-  const google = inputFonts.filter((f) => typeof f?.href === 'string' && f.href.includes('fonts.googleapis.com') && isAllowedUrl(f.href));
+  const google = inputFonts.filter((f) => isAllowedFontHref(f?.href) && new URL(f.href).hostname === 'fonts.googleapis.com');
   const declared = new Map(inputFonts.filter((f) => f?.family).map((f) => [f.family.toLowerCase(), f]));
   const out = [];
   const seen = new Set();
@@ -198,6 +198,20 @@ export function buildTemplate(input, { owner, date } = {}) {
   if (input.roles && input.container) map = fromWebsite(input);
   else if (input.tokens && typeof input.tokens === 'object') map = input;
   else throw new Error('Input is neither a from-website extract (container, roles) nor a token map (tokens).');
+
+  // Values are written into CSS that is later inlined in a <style> element: refuse anything that
+  // could end a declaration, a rule or the element. Fixes values like "red; background: url(x)".
+  const unsafe = /[<>{};\\]/;
+  for (const [k, v] of Object.entries(map.tokens)) {
+    if (typeof v === 'string' && unsafe.test(v)) throw new Error(`tokens.${k} "${v}" contains < > { } ; or \\, which CSS values here may not.`);
+  }
+  for (const [name, decls] of Object.entries(map.components ?? {})) {
+    for (const [prop, v] of Object.entries(decls ?? {})) {
+      if (!/^[a-z-]+$/.test(prop) || (typeof v === 'string' && unsafe.test(v))) {
+        throw new Error(`components.${name}.${prop} "${v}" is not a plain CSS declaration.`);
+      }
+    }
+  }
 
   const tokens = {};
   const defaulted = [];
@@ -370,15 +384,30 @@ function selfTest() {
   try { buildTemplate({ hello: 1 }, opts); } catch { threw = true; }
   expect('unknown input refused', threw);
 
-  // 8. Chrome never reaches the template: the shell is bare.
-  expect('bare shell', !/<(header|nav|footer|aside)/.test(web.files['shell.html']));
+  // 8. Values that could break out of CSS are refused; a data: font link is never kept.
+  let refused = false;
+  try { buildTemplate({ tokens: { text: '#000; } </style><script>x()</script>' } }, opts); } catch (err) { refused = /tokens\.text/.test(err.message); }
+  expect('markup in a token refused', refused);
+  refused = false;
+  try { buildTemplate({ tokens: { text: '#000' }, components: { quote: { color: 'red; background: url(x)' } } }, opts); } catch (err) { refused = /components\.quote\.color/.test(err.message); }
+  expect('declaration injection refused', refused);
+  const dataFont = buildTemplate({ tokens: { 'font-body': 'X, serif' }, fonts: [{ family: 'X', href: 'data:text/css,fonts.googleapis.com{}' }] }, opts);
+  expect('data: font link dropped', !dataFont.files['template.json'].includes('data:'));
+
+  // 9. Option values: a missing value is a usage error, never swallowed.
+  for (const argv of [['in.json', '--out'], ['in.json', '--out', '--force'], ['in.json', '--owner'], ['in.json', '--date']]) {
+    let bad = false;
+    try { parseArgs(argv); } catch { bad = true; }
+    expect(`missing value refused: ${argv.join(' ')}`, bad);
+  }
+  expect('flags parse', parseArgs(['in.json', '--out', 'o', '--force']).out === 'o');
 
   if (failures.length) {
     for (const f of failures) console.error(`FAIL  ${f}`);
     console.error(`\n${failures.length} self-test failure(s).`);
     return 1;
   }
-  console.log('OK    self-test passed (8 cases).');
+  console.log('OK    self-test passed (10 cases).');
   return 0;
 }
 
@@ -389,7 +418,11 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--force') args.force = true;
-    else if (['--out', '--owner', '--date'].includes(a)) args[a.slice(2)] = argv[(i += 1)];
+    else if (['--out', '--owner', '--date'].includes(a)) {
+      const v = argv[(i += 1)];
+      if (v === undefined || v.startsWith('--')) throw new Error(`${a} needs a value.`);
+      args[a.slice(2)] = v;
+    }
     else args._.push(a);
   }
   return args;
@@ -397,7 +430,13 @@ function parseArgs(argv) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   if (process.argv[2] === '--self-test') process.exit(selfTest());
-  const args = parseArgs(process.argv.slice(2));
+  let args;
+  try {
+    args = parseArgs(process.argv.slice(2));
+  } catch (err) {
+    console.error(`ERROR ${err.message}`);
+    process.exit(1);
+  }
   const inputPath = args._[0];
   if (!inputPath) {
     console.error('ERROR Usage: node build-template.mjs <input.json> [--out cms-template] [--owner own|client|other] [--date YYYY-MM-DD] [--force]');
@@ -431,6 +470,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.error(`ERROR ${err.message}`);
     process.exit(1);
   }
+  // Validate before writing, so a failed build never replaces a good template.
+  const result = validateTemplate(built.files);
+  if (result.errors.length) process.exit(report(out, result));
   mkdirSync(out, { recursive: true });
   for (const [f, content] of Object.entries(built.files)) writeFileSync(join(out, f), content);
   const { meta } = built;
@@ -440,5 +482,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
   if (meta.unstyled.length) console.log(`NOTE  No source styles for: ${meta.unstyled.join(', ')}. Neutral values used.`);
   if (meta.defaulted.length) console.log(`NOTE  Defaulted tokens: ${meta.defaulted.join(', ')}.`);
-  process.exit(report(out, validateTemplate(built.files)));
+  process.exit(report(out, result));
 }

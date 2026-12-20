@@ -27,6 +27,7 @@ export const REQUIRED_TOKENS = [
 ];
 
 const CHROME = ['header', 'nav', 'footer', 'aside'];
+const SHELL = /^\s*<(div|article|section|main)\s+class\s*=\s*"[^"<>&]*\bcm-content\b[^"<>&]*"\s*>\s*<!-- cm:blocks -->\s*<\/\1>\s*$/i;
 
 // Hosts a Claude artifact may load fonts from. Anything else must be inlined or local.
 const FONT_HOSTS = [
@@ -56,6 +57,22 @@ export function isAllowedUrl(raw) {
     if (depth < 0) return false;
   }
   return true;
+}
+
+/** A font stylesheet link: https on an allowed font host, nothing else (no data:, no relative). */
+export function isAllowedFontHref(raw) {
+  if (typeof raw !== 'string') return false;
+  let u;
+  try { u = new URL(raw.trim()); } catch { return false; }
+  return u.protocol === 'https:'
+    && FONT_HOSTS.some((h) => u.hostname === h.host && (!h.path || u.pathname.startsWith(h.path)));
+}
+
+// Absolute or protocol-relative URLs written anywhere, wrapped in url() or not (image-set, @import).
+// data: URIs are blanked first, since base64 may contain "//".
+export function absoluteUrls(text) {
+  return [...text.replace(/"data:[^"]*"/gi, '""').replace(/'data:[^']*'/gi, "''").replace(/data:[^"')\s]*/gi, 'data:')
+    .matchAll(/(?:\b[a-z][a-z0-9+.-]*:)?\/\/[^\s"'()<>;,]+/gi)].map((m) => m[0]);
 }
 
 export const stripComments = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -165,19 +182,24 @@ export function validateTemplate(files) {
         errors.push(`shell.html: page chrome <${tag}> is not allowed; the shell is a bare content container (rule: no-chrome)`);
       }
     }
-    if (!/class\s*=\s*["'][^"']*\bcm-content\b/.test(shell)) {
-      errors.push('shell.html: no element with class "cm-content" (rule: shell-container)');
-    }
-    if (!shell.includes('<!-- cm:blocks -->')) {
-      errors.push('shell.html: missing the <!-- cm:blocks --> placeholder (rule: shell-container)');
+    // One bare container holding the placeholder, and nothing else: no other element, attribute,
+    // comment or script, so nothing in the shell can load, run or pose as chrome.
+    if (!SHELL.test(shell)) {
+      errors.push('shell.html: must be exactly one <div>, <article>, <section> or <main> with only a class attribute containing "cm-content", holding only <!-- cm:blocks --> (rule: shell-container)');
     }
   }
-  const chromeSel = new RegExp(`(^|[\\s>+~,(])(${CHROME.join('|')})(?![\\w-])`, 'i');
+  const chromeSel = new RegExp(`(^|[\\s>+~,(;{}])(${CHROME.join('|')})(?![\\w-])`, 'i');
   for (const [name, css] of [['tokens.css', tokens], ['components.css', components]]) {
     for (const sel of selectors(css)) {
       const m = sel.match(chromeSel);
       if (m) errors.push(`${name}: rule "${sel}" styles page chrome <${m[2]}> (rule: no-chrome)`);
     }
+  }
+
+  // --- markup and escapes: CSS is inlined into a <style> element, so it must hold neither ---
+  for (const [name, css] of [['tokens.css', tokens], ['components.css', components]]) {
+    if (css.includes('<')) errors.push(`${name}: contains "<"; CSS may not carry markup (rule: no-markup)`);
+    if (css.includes('\\')) errors.push(`${name}: contains a CSS escape ("\\"); write characters literally (rule: no-css-escape)`);
   }
 
   // --- network ---
@@ -187,14 +209,16 @@ export function validateTemplate(files) {
     ['shell.html', shell, true],
   ];
   for (const [name, text, isHtml] of sources) {
-    for (const u of urlsIn(text, isHtml)) {
-      if (!isAllowedUrl(u)) {
+    const seen = new Set();
+    for (const u of [...urlsIn(text, isHtml), ...absoluteUrls(text)]) {
+      if (!seen.has(u) && !isAllowedUrl(u)) {
+        seen.add(u);
         errors.push(`${name}: "${u}" is outside the template folder and not an allowed font host (rule: no-remote-url)`);
       }
     }
   }
   for (const [i, font] of (Array.isArray(meta?.fonts) ? meta.fonts : []).entries()) {
-    if (font && typeof font.href === 'string' && !isAllowedUrl(font.href)) {
+    if (font && font.href !== undefined && !isAllowedFontHref(font.href)) {
       errors.push(`template.json: fonts[${i}].href "${font.href}" is not an allowed font host (rule: no-remote-url)`);
     }
   }
@@ -316,13 +340,41 @@ function selfTest() {
   check('broken template.json', f, 'template.json: not valid JSON');
 
   f = clone(); f['shell.html'] = '<div class="cm-content"></div>';
-  check('shell without placeholder', f, 'cm:blocks');
+  check('shell without placeholder', f, 'shell-container');
 
   // Allowed font hosts pass; a non-font CDN does not.
   f = clone(); f['tokens.css'] = `@import url("https://fonts.googleapis.com/css2?family=Lora");\n@font-face { font-family: X; src: url(https://cdn.jsdelivr.net/npm/x/x.woff2); }\n${f['tokens.css']}`;
   check('allowed font hosts', f, null, null);
   f = clone(); f['tokens.css'] += '\n@font-face { font-family: Y; src: url(https://cdn.jsdelivr.net/gh/x/y.woff2); }\n';
   check('jsdelivr outside /npm/', f, 'is outside the template folder');
+
+  // Smuggled markup, CSS escapes, unwrapped URLs and non-font font links are rejected.
+  f = clone(); f['tokens.css'] = f['tokens.css'].replace('#0b6e4f;', '#0b6e4f; } </style><script>alert(1)</script><style> :root {');
+  check('markup in tokens.css', f, 'tokens.css: contains "<"');
+  f = clone(); f['components.css'] += '\n.cm-quote { background: \\75 rl(https://evil.example/x.png); }\n';
+  check('css escape', f, 'components.css: contains a CSS escape');
+  f = clone(); f['components.css'] += '\n.cm-quote { background-image: image-set("https://evil.example/x.png" 1x); }\n';
+  check('image-set without url()', f, 'components.css: "https://evil.example/x.png" is outside');
+  f = clone(); f['tokens.css'] += '\n@font-face { font-family: Z; src: url(data:font/woff2;base64,AAAA//8AAA==); }\n';
+  check('data: font with // in base64 is fine', f, null, null);
+  f = clone(); f['template.json'] = JSON.stringify({ version: 1, fonts: [{ family: 'X', href: 'data:text/css,fonts.googleapis.com{}' }] });
+  check('data: font link', f, 'template.json: fonts[0].href');
+  f = clone(); f['template.json'] = JSON.stringify({ version: 1, fonts: [{ family: 'X', href: 'http://fonts.googleapis.com/css2?family=X' }] });
+  check('http font link', f, 'template.json: fonts[0].href');
+
+  // The shell is one bare container: no other element, attribute, comment or script.
+  const shellCase = (label, shell) => { f = clone(); f['shell.html'] = shell; check(label, f, 'shell.html'); };
+  shellCase('unquoted remote src', '<div class="cm-content"><img src=https://evil.example/x.png><!-- cm:blocks --></div>');
+  shellCase('entity-encoded src', '<div class="cm-content"><img src="&#104;ttps://evil.example/x.png"><!-- cm:blocks --></div>');
+  shellCase('form action', '<form action="https://evil.example"><div class="cm-content"><!-- cm:blocks --></div></form>');
+  shellCase('script', '<div class="cm-content"><!-- cm:blocks --></div><script>fetch("//evil.example")</script>');
+  shellCase('trailing nav', '<div class="cm-content"><!-- cm:blocks --></div><nav');
+  shellCase('container only in a comment', '<!-- class="cm-content" --><!-- cm:blocks -->');
+  shellCase('role=navigation', '<div class="cm-content" role="navigation"><!-- cm:blocks --></div>');
+  f = clone(); f['shell.html'] = '<article class="post cm-content">\n  <!-- cm:blocks -->\n</article>\n';
+  check('article container with extra class', f, null, null);
+  f = clone(); f['components.css'] += '\n.cm-content{color:red;header{color:blue}}\n';
+  check('nested chrome rule', f, 'styles page chrome <header>');
 
   // Warnings: low contrast and an uncovered contract class.
   f = clone(); f['tokens.css'] = f['tokens.css'].replace('#767676', '#777777');
@@ -344,7 +396,7 @@ function selfTest() {
     console.error(`\n${failures.length} self-test failure(s).`);
     return 1;
   }
-  console.log('OK    self-test passed (15 cases, plus the sample contract check).');
+  console.log('OK    self-test passed (30 cases, plus the sample contract check).');
   return 0;
 }
 
@@ -353,6 +405,10 @@ function selfTest() {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const arg = process.argv[2];
   if (arg === '--self-test') process.exit(selfTest());
+  if (arg?.startsWith('--')) {
+    console.error('ERROR Usage: node validate-template.mjs [path/to/cms-template] | --self-test');
+    process.exit(1);
+  }
   const dir = arg ?? 'cms-template';
   if (!existsSync(dir)) {
     console.error(`ERROR No template at ${dir}. Run the building-site-templates skill to create one.`);

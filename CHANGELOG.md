@@ -61,8 +61,9 @@ Plugin versions and the marketplace catalog version move together — see
   bundled computed-style script.
 - Three zero-dependency scripts, each with a `--self-test` that CI runs:
   `build-template.mjs` (extracted styles or a token map to `cms-template/`),
-  `validate-template.mjs` (rejects missing files or tokens, page chrome and
-  remote URLs other than the allowed font hosts; warns on uncovered
+  `validate-template.mjs` (rejects missing files or tokens, page chrome,
+  markup or CSS escapes in the stylesheets, and remote URLs other than the
+  allowed font hosts; warns on uncovered
   components and on body text under 4.5:1) and `render-sample.mjs` (one
   self-contained sample page with every composer component).
 - Fixtures under `tests/fixtures/templates/`: a website post with page

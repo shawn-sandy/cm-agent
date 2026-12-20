@@ -279,7 +279,7 @@ and it loads nothing from the network except an allowed font host.
 
 ### Lane: lead (after: composer-amend, format, sources, skill)
 
-9. Add the three new `--self-test` runs to `.github/workflows/ci.yml`. Run
+9. [x] Add the three new `--self-test` runs to `.github/workflows/ci.yml`. Run
    `node scripts/version.mjs cm-agent minor`. Add a `CHANGELOG.md` entry and
    the README skill-table row. Why: moves "ship gates pass". Verify: the five
    commands in CLAUDE.md and the three new self-tests exit 0, and `npx skills
@@ -302,7 +302,7 @@ and it loads nothing from the network except an allowed font host.
   working CDN links are kept and never uploaded, the artifact preview uses
   low-res copies that are never published, components carry per-target
   support with compose-time warnings, and the preview takes `--template`.
-- [ ] Ship gates pass: `claude plugin validate . --strict`, `npx skills add
+- [x] Ship gates pass: `claude plugin validate . --strict`, `npx skills add
   ./ -l`, every `--self-test`, and `node scripts/version.mjs --check-bumped
   origin/main` exit 0.
 

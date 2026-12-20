@@ -83,8 +83,9 @@ A bare container and one placeholder, nothing else:
 ```
 
 The renderer replaces `<!-- cm:blocks -->` with the post's blocks. The shell
-must contain no `header`, `nav`, `footer` or `aside`, no logo and no site
-image.
+is exactly one `div`, `article`, `section` or `main` whose only attribute is a
+`class` containing `cm-content`, holding only the placeholder. So it has no
+`header`, `nav`, `footer` or `aside`, no logo and no site image.
 
 ## Remote URLs
 
@@ -150,8 +151,15 @@ Errors (exit 1), each naming the file and the rule:
 - `template-json`: `template.json` is not a JSON object
 - `required-token`: a required token is not defined
 - `no-chrome`: `shell.html` contains page chrome, or a rule targets it
-- `shell-container`: the shell has no `.cm-content` or no placeholder
-- `no-remote-url`: a URL leaves the folder and is not an allowed font host
+- `shell-container`: the shell is not one bare `.cm-content` container
+  holding only the placeholder
+- `no-remote-url`: a URL leaves the folder and is not an allowed font host,
+  whether written in `url()`, `@import`, `image-set()` or bare; a font `href`
+  in `template.json` must be HTTPS on an allowed font host
+- `no-markup`: a CSS file contains `<` (it is inlined into a `<style>`
+  element, so markup could escape it)
+- `no-css-escape`: a CSS file contains a backslash escape, which could hide
+  a URL from the checks; write characters literally
 
 Warnings (exit 0):
 

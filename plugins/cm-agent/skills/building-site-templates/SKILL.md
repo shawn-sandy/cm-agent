@@ -162,7 +162,7 @@ The input the builder takes from any source except a live page:
   validator rejects them.
 - Exact values only. Never estimate a colour, size or width the source does
   not give; leave it out and let the builder default it, then say so.
-- No remote assets. Images are never part of a template, and the only remote
-  URLs allowed are the font hosts in `template-format.md`.
+- No remote assets. A template never links a site's images, and the only
+  remote URLs allowed are the font hosts in `template-format.md`.
 - Never copy font files from a site the author does not own.
 - The template never reaches the CMS: serializers do not emit its CSS.
