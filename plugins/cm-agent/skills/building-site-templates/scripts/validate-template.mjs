@@ -73,7 +73,8 @@ export function isAllowedFontHref(raw) {
 // only as a whole identifier. Whitespace, a quote or ( inside an unquoted url() makes
 // it a bad URL, which a browser never loads and which runs to the next ). Reading the
 // text exactly as a browser does is what stops a quote or comment from hiding a URL.
-export function cssTokens(text) {
+export function cssTokens(raw) {
+  const text = raw.replace(/\r\n?|\f/g, '\n'); // CSS preprocessing: these all become newlines
   const out = [];
   let other = '';
   const flush = () => { if (other) out.push({ kind: 'other', value: other }); other = ''; };
@@ -441,6 +442,8 @@ function selfTest() {
   check('comment opener inside url()', f, 'components.css: "https:evil.example/u.png" is outside');
   f = clone(); f['components.css'] += "\n.cm-quote { --x: foourl(a 'x) \"y'; background-image: image-set(\"https:evil.example/t.png\" 1x); }\n";
   check('url only as a whole identifier', f, 'components.css: "https:evil.example/t.png" is outside');
+  f = clone(); f['components.css'] += "\n.cm-quote { --x: 'a\r; background-image: image-set('https:evil.example/r.png' 1x); --y: 'b'; }\n";
+  check('carriage return ends a string', f, 'components.css: "https:evil.example/r.png" is outside');
   f = clone(); f['tokens.css'] += '\n@font-face { font-family: Z; src: url(data:font/woff2;base64,AAAA//8AAA==); }\n';
   check('data: font with // in base64 is fine', f, null, null);
   f = clone(); f['template.json'] = JSON.stringify({ version: 1, fonts: [{ family: 'X', href: 'data:text/css,fonts.googleapis.com{}' }] });
@@ -482,7 +485,7 @@ function selfTest() {
     console.error(`\n${failures.length} self-test failure(s).`);
     return 1;
   }
-  console.log('OK    self-test passed (35 cases, plus the sample contract check).');
+  console.log('OK    self-test passed (36 cases, plus the sample contract check).');
   return 0;
 }
 
