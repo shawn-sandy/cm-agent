@@ -70,9 +70,26 @@ export function isAllowedFontHref(raw) {
 
 // Absolute or protocol-relative URLs written anywhere, wrapped in url() or not (image-set, @import).
 // data: URIs are blanked first, since base64 may contain "//".
-export function absoluteUrls(text) {
-  return [...text.replace(/"data:[^"]*"/gi, '""').replace(/'data:[^']*'/gi, "''").replace(/data:[^"')\s]*/gi, 'data:')
-    .matchAll(/(?:\b[a-z][a-z0-9+.-]*:)?\/\/[^\s"'()<>;,]+/gi)].map((m) => m[0]);
+// Strings are read left to right and paired as CSS pairs them (a string ends at its
+// quote or a newline), so a quote inside one string cannot hide the next. A string
+// that opens with a scheme counts, slashes or not: "https:host/x" loads from host
+// when the page's own scheme differs. data: strings and tokens are skipped whole.
+// schemeStrings: false skips that string check, for HTML whose attribute values
+// (meta names) look like schemes; its CSS has already passed with it on.
+export function absoluteUrls(text, { schemeStrings = true } = {}) {
+  const found = [];
+  for (const [tok] of text.matchAll(/"[^"\n]*"|'[^'\n]*'|[^"']+|["']/g)) {
+    const quoted = tok.length > 1 && (tok[0] === '"' || tok[0] === "'");
+    let body = quoted ? tok.slice(1, -1).trim() : tok;
+    if (quoted) {
+      if (/^data:/i.test(body)) continue;
+      if (schemeStrings && /^[a-z][a-z0-9+.-]*:\S/i.test(body)) { found.push(body); continue; }
+    } else {
+      body = body.replace(/data:[^)\s]*/gi, 'data:');
+    }
+    for (const m of body.matchAll(/(?:\b[a-z][a-z0-9+.-]*:)?\/\/[^\s"'()<>;,]+/gi)) found.push(m[0]);
+  }
+  return found;
 }
 
 export const stripComments = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -355,6 +372,10 @@ function selfTest() {
   check('css escape', f, 'components.css: contains a CSS escape');
   f = clone(); f['components.css'] += '\n.cm-quote { background-image: image-set("https://evil.example/x.png" 1x); }\n';
   check('image-set without url()', f, 'components.css: "https://evil.example/x.png" is outside');
+  f = clone(); f['components.css'] += '\n.cm-quote { background-image: image-set("https:evil.example/x.png" 1x); }\n';
+  check('scheme without slashes', f, 'components.css: "https:evil.example/x.png" is outside');
+  f = clone(); f['components.css'] += '\n.cm-quote::before { content: \'x "data:\'; background-image: image-set(\'https:evil.example/y.png\' 1x); } .cm-list::before { content: "z"; }\n';
+  check('mis-paired data: quote', f, 'components.css: "https:evil.example/y.png" is outside');
   f = clone(); f['tokens.css'] += '\n@font-face { font-family: Z; src: url(data:font/woff2;base64,AAAA//8AAA==); }\n';
   check('data: font with // in base64 is fine', f, null, null);
   f = clone(); f['template.json'] = JSON.stringify({ version: 1, fonts: [{ family: 'X', href: 'data:text/css,fonts.googleapis.com{}' }] });
@@ -396,7 +417,7 @@ function selfTest() {
     console.error(`\n${failures.length} self-test failure(s).`);
     return 1;
   }
-  console.log('OK    self-test passed (30 cases, plus the sample contract check).');
+  console.log('OK    self-test passed (32 cases, plus the sample contract check).');
   return 0;
 }
 

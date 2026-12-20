@@ -75,7 +75,7 @@ body { margin: 0; padding: 2rem 0; background: var(--cm-background); }
 
 /** Every http(s) URL in a page that is not on an allowed font host. */
 export function disallowedUrls(html) {
-  return absoluteUrls(html).filter((u) => !isAllowedUrl(u));
+  return absoluteUrls(html, { schemeStrings: false }).filter((u) => !isAllowedUrl(u));
 }
 
 // --- self-test -----------------------------------------------------------------

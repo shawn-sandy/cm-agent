@@ -203,11 +203,11 @@ export function buildTemplate(input, { owner, date } = {}) {
   // could end a declaration, a rule or the element. Fixes values like "red; background: url(x)".
   const unsafe = /[<>{};\\]/;
   for (const [k, v] of Object.entries(map.tokens)) {
-    if (typeof v === 'string' && unsafe.test(v)) throw new Error(`tokens.${k} "${v}" contains < > { } ; or \\, which CSS values here may not.`);
+    if (v != null && (!['string', 'number'].includes(typeof v) || unsafe.test(String(v)))) throw new Error(`tokens.${k} "${v}" is not a string or number, or contains < > { } ; or \\, which CSS values here may not.`);
   }
   for (const [name, decls] of Object.entries(map.components ?? {})) {
     for (const [prop, v] of Object.entries(decls ?? {})) {
-      if (!/^[a-z-]+$/.test(prop) || (typeof v === 'string' && unsafe.test(v))) {
+      if (!/^[a-z-]+$/.test(prop) || (v != null && (!['string', 'number'].includes(typeof v) || unsafe.test(String(v))))) {
         throw new Error(`components.${name}.${prop} "${v}" is not a plain CSS declaration.`);
       }
     }
@@ -391,6 +391,12 @@ function selfTest() {
   refused = false;
   try { buildTemplate({ tokens: { text: '#000' }, components: { quote: { color: 'red; background: url(x)' } } }, opts); } catch (err) { refused = /components\.quote\.color/.test(err.message); }
   expect('declaration injection refused', refused);
+  refused = false;
+  try { buildTemplate({ tokens: { text: ['#000; } body { color: red'] } }, opts); } catch (err) { refused = /tokens\.text/.test(err.message); }
+  expect('array token refused', refused);
+  refused = false;
+  try { buildTemplate({ tokens: { text: '#000' }, components: { quote: { color: ['red; x: y'] } } }, opts); } catch (err) { refused = /components\.quote\.color/.test(err.message); }
+  expect('array declaration refused', refused);
   const dataFont = buildTemplate({ tokens: { 'font-body': 'X, serif' }, fonts: [{ family: 'X', href: 'data:text/css,fonts.googleapis.com{}' }] }, opts);
   expect('data: font link dropped', !dataFont.files['template.json'].includes('data:'));
 
@@ -407,7 +413,7 @@ function selfTest() {
     console.error(`\n${failures.length} self-test failure(s).`);
     return 1;
   }
-  console.log('OK    self-test passed (10 cases).');
+  console.log('OK    self-test passed (12 cases).');
   return 0;
 }
 
