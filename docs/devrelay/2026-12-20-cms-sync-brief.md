@@ -1,5 +1,5 @@
 ---
-status: awaiting-approval
+status: approved
 type: feature
 created: 2026-12-20
 ---
@@ -113,5 +113,5 @@ not assumed.
    secrets, and a shared copy means teammates compose from the same snapshot.
 5. **Skill name:** `syncing-cms`, matching the verb-ing names of the others?
 
-**Approval:** Awaiting approval. Approve this brief for implementation, or
-request changes?
+**Approval:** Approved as written on 2026-12-20. Open questions take their
+defaults.
