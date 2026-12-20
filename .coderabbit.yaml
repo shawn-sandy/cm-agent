@@ -1,11 +1,10 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 language: en-US
 tone_instructions: >-
-  Report only defects that break loading, installing, or running this repository.
-  Do not comment on style, naming, formatting, wording, typos, structure, or
-  possible improvements. Do not suggest new dependencies or abstractions. If
-  nothing is broken, say so and post no comments. Every comment must name the
-  file, the concrete failure it causes, and the fix.
+  Report only defects that break loading, installing or running this repo, each
+  naming the file, the failure and the fix. Skip style, naming, wording, typos,
+  structure and improvements. No new dependencies. If nothing is broken,
+  post no comments.
 
 reviews:
   profile: quiet
