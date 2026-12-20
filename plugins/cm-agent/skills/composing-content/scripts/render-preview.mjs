@@ -134,7 +134,10 @@ export function useTemplate(files) {
   }
   const shell = files['shell.html'].trim();
   if (!SHELL_RE.test(shell)) throw new Error('The template\'s shell.html must be one bare .cm-content container holding only <!-- cm:blocks -->.');
-  const css = `${files['tokens.css']}\n${files['components.css']}`;
+  // CSS treats CR and CRLF as a line break, so they are normalised before anything is scanned or written out.
+  const css = `${files['tokens.css'].trim()}\n${files['components.css'].trim()}`.replace(/\r\n?/g, '\n');
+  // Other control characters are dropped or read as line breaks by browsers, which would desync the scan below.
+  if (/[\u0000-\u0008\u000b-\u001f\u007f]/.test(css)) throw new Error('The template\'s CSS contains a control character. Remove it and run validate-template.mjs.');
   // Backslash escapes and "<" are refused outright, so the scan below never has to decode anything.
   if (/[<\\]/.test(css)) throw new Error('The template\'s CSS contains "<" or a backslash. Run validate-template.mjs on it.');
   for (const { url, must } of cssUrls(css)) {
@@ -154,7 +157,7 @@ export function useTemplate(files) {
   // The page's own chrome follows the site's colours, so badges and notes stay readable on any background.
   const chrome = ':root{--bg:var(--cm-background);--fg:var(--cm-text);--muted:var(--cm-muted,var(--cm-text));--line:var(--cm-rule);' +
     '--link:var(--cm-link);--hl:color-mix(in srgb,var(--cm-accent) 14%,var(--cm-background))}';
-  return { head: `${links}<style>\n${files['tokens.css'].trim()}\n${files['components.css'].trim()}\n${chrome}\n</style>`, shell };
+  return { head: `${links}<style>\n${css}\n${chrome}\n</style>`, shell };
 }
 
 /** Reads a cms-template/ folder. */
@@ -338,6 +341,10 @@ function selfTest() {
   refused('a string cut short by a line break cannot hide an address', { 'components.css': '.a { content: "open\n; } @import "http:evil.example/a.css"; .b { content: "x"; }' }, 'not an allowed font host');
   refused('@import of any scheme is refused', { 'tokens.css': '@import "gopher:evil.example/a.css";' }, 'not an allowed font host');
   check('an address inside a comment is ignored', (() => { try { useTemplate({ ...files, 'components.css': '/* was url(http:old.example/x.png) and "http:old.example" */ .a { color: red; }' }); return true; } catch { return false; } })());
+  refused('a control character in the CSS is refused', { 'components.css': '.a { background: url("\u0001http:evil.example/p.gif"); }' }, 'control character');
+  refused('a form feed cannot end a string early', { 'components.css': '.a { content: "open\f; } @import "http:evil.example/a.css"; .b { content: "x"; }' }, 'control character');
+  refused('a carriage return ends a string as a line break does', { 'components.css': '.a { content: "open\r; } @import "http:evil.example/a.css"; .b { content: "x"; }' }, 'not an allowed font host');
+  check('Windows line endings are normalised, not refused', (() => { try { return !useTemplate({ ...files, 'components.css': '.a { color: red; }\r\n.b { color: blue; }\r\n' }).head.includes('\r'); } catch { return false; } })());
   refused('a data: stylesheet is refused', { 'components.css': '.a { background: url("data:text/css,x"); }' }, 'not an allowed font host');
   check('a relative url() and an inline image pass', (() => { try { useTemplate({ ...files, 'components.css': '.a { background: url(img/bg.png), url("data:image/png;base64,AAAA"); }' }); return true; } catch { return false; } })());
   refused('a template with markup in its CSS is refused', { 'components.css': '</style><script>x</script>' }, 'contains "<"');
