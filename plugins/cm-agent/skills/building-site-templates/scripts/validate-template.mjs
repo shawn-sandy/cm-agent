@@ -79,7 +79,8 @@ export function isAllowedFontHref(raw) {
 // (meta names) look like schemes; its CSS has already passed with it on.
 export function absoluteUrls(text, { schemeStrings = true } = {}) {
   const found = [];
-  for (const [tok] of text.matchAll(/\/\*[\s\S]*?\*\/|"[^"\n]*"|'[^'\n]*'|(?:[^"'/]|\/(?!\*))+|["'/]/g)) {
+  // An unquoted url(...) is one token: CSS reads no comment or string inside it.
+  for (const [tok] of text.matchAll(/url\(\s*[^"'\s)][^)]*\)?|\/\*[\s\S]*?\*\/|"[^"\n]*"|'[^'\n]*'|(?:(?!url\()[^"'/]|\/(?!\*))+|["'/]|url\(/gi)) {
     if (tok.startsWith('/*')) continue;
     const quoted = tok.length > 1 && (tok[0] === '"' || tok[0] === "'");
     let body = quoted ? tok.slice(1, -1).trim() : tok;
@@ -380,6 +381,8 @@ function selfTest() {
   check('mis-paired data: quote', f, 'components.css: "https:evil.example/y.png" is outside');
   f = clone(); f['components.css'] += "\n.cm-quote { /* ' */ background-image: image-set('https:evil.example/z.png' 1x); /* ' */ }\n";
   check('quote inside a comment', f, 'components.css: "https:evil.example/z.png" is outside');
+  f = clone(); f['components.css'] += "\n.cm-quote { background: url(a/*); background-image: image-set('https:evil.example/u.png' 1x); /* */ }\n";
+  check('comment opener inside url()', f, 'components.css: "https:evil.example/u.png" is outside');
   f = clone(); f['tokens.css'] += '\n@font-face { font-family: Z; src: url(data:font/woff2;base64,AAAA//8AAA==); }\n';
   check('data: font with // in base64 is fine', f, null, null);
   f = clone(); f['template.json'] = JSON.stringify({ version: 1, fonts: [{ family: 'X', href: 'data:text/css,fonts.googleapis.com{}' }] });
@@ -421,7 +424,7 @@ function selfTest() {
     console.error(`\n${failures.length} self-test failure(s).`);
     return 1;
   }
-  console.log('OK    self-test passed (33 cases, plus the sample contract check).');
+  console.log('OK    self-test passed (34 cases, plus the sample contract check).');
   return 0;
 }
 
