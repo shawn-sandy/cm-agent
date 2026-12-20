@@ -38,7 +38,7 @@ Both routes read the same `skills/` directories. The `skills` CLI discovers them
 through `.claude-plugin/marketplace.json`, so there is one copy of every skill
 and no duplicated tree to keep in sync.
 
-## The seven skills
+## The eight skills
 
 The first three form a loop. Each one hands off to the next, and each is useful
 on its own.
@@ -52,6 +52,7 @@ on its own.
 | `voice-guide-interview` | Guides a user from admired writers to a finished voice guide                | A completed voice guide                              |
 | `writing-in-a-saved-voice` | Drafts and rewrites content from a saved voice guide in `voice/`         | A draft that follows the chosen voice guide          |
 | `composing-content`     | Shows a post as a live preview the author edits in plain speech, block by block; places images, video and embeds; serializes to WordPress block markup or Astro MDX | `content.json`, a preview page, and the body for `publishing-content` |
+| `building-site-templates` | Copies a site's content-area styles (never its header, navigation or footer) from a Design System, its stylesheets or a live post, once per site | `cms-template/`, plus a sample page to approve |
 
 You do not invoke them by name. Ask your agent "what CMS does this project
 use?", "publish this draft", or "make this sound less like AI", "help me define my writing voice", or "draft this in my voice" and the

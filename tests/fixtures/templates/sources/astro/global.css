@@ -1,0 +1,44 @@
+/* Fixture: an Astro site's global stylesheet (src/styles/global.css).
+   Only the :root tokens and the .prose rules are content area. */
+@import url('https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,700;1,400&family=Inter:wght@600;700&display=swap');
+
+:root {
+  --color-ink: #1f2933;
+  --color-paper: #ffffff;
+  --color-brand: #c2410c;
+  --color-link: #1d4ed8;
+  --color-border: #e4e7eb;
+  --color-muted: #52606d;
+  --font-serif: 'Lora', Georgia, serif;
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --text-base: 1.125rem;
+  --text-2xl: 2.25rem;
+  --text-xl: 1.625rem;
+  --text-lg: 1.3125rem;
+  --leading: 1.65;
+  --measure: 65ch;
+  --flow-space: 1.5rem;
+  --radius: 6px;
+}
+
+/* Chrome: never copied. */
+.site-header { background: #0f172a; color: #f8fafc; font-family: var(--font-sans); }
+nav a { color: #fbbf24; text-transform: uppercase; }
+footer { background: #0f172a; color: #94a3b8; }
+
+/* Content area. */
+.prose { max-width: var(--measure); color: var(--color-ink); background: var(--color-paper);
+  font-family: var(--font-serif); font-size: var(--text-base); line-height: var(--leading); }
+.prose > * + * { margin-top: var(--flow-space); }
+.prose h1, .prose h2, .prose h3 { font-family: var(--font-sans); font-weight: 700; letter-spacing: -0.01em; }
+.prose h1 { font-size: var(--text-2xl); }
+.prose h2 { font-size: var(--text-xl); }
+.prose h3 { font-size: var(--text-lg); }
+.prose a { color: var(--color-link); text-decoration-thickness: 1px; }
+.prose blockquote { border-left: 3px solid var(--color-brand); padding-left: 1.25rem; font-style: italic; }
+.prose figcaption { color: var(--color-muted); font-size: 0.875rem; }
+.prose img { border-radius: var(--radius); }
+.prose hr { border: 0; border-top: 1px solid var(--color-border); }
+.prose pre { background: #f5f7fa; border-radius: var(--radius); padding: 1rem 1.25rem; }
+.prose .btn { background: var(--color-brand); color: #ffffff; border-radius: 999px; padding: 0.625rem 1.25rem; font-weight: 600; }

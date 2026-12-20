@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Template sample: every composer component</title>
+<meta name="claude:search" content="A sample blog post that shows one of every content component, headings, paragraphs, lists, a quote, a callout, images, a gallery, media placeholders, a button, a divider and code, styled in a site template's colours, type and spacing. Used to approve a site template before composing posts in it.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Merriweather:ital,wght@0,400;0,700;1,400&amp;display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@600;700&amp;display=swap">
+<style>
+/* Content-area tokens for the composer preview. Built 2026-12-20. */
+:root {
+  --cm-text: #2b2b2b;
+  --cm-background: #fdfbf7;
+  --cm-link: #1d4ed8;
+  --cm-accent: #e76f51;
+  --cm-rule: #e0dcd3;
+  --cm-font-body: Merriweather, Georgia, serif;
+  --cm-font-heading: "Source Sans 3", "Helvetica Neue", sans-serif;
+  --cm-size-body: 18px;
+  --cm-size-h1: 44px;
+  --cm-size-h2: 30px;
+  --cm-size-h3: 23px;
+  --cm-line-height: 1.7;
+  --cm-content-width: 680px;
+  --cm-block-space: 28px;
+  --cm-heading: #1d3557;
+  --cm-muted: #6b6b6b;
+  --cm-on-accent: #ffffff;
+  --cm-font-mono: "Fira Code", Menlo, monospace;
+  --cm-code-background: #f4f1ea;
+  --cm-size-small: 14px;
+  --cm-radius: 8px;
+}
+
+/* One rule set per class in the template contract (references/template-format.md). */
+.cm-content { box-sizing: content-box; max-width: var(--cm-content-width); margin: 0 auto; padding: 0 1rem;
+  color: var(--cm-text); background: var(--cm-background); font-family: var(--cm-font-body);
+  font-size: var(--cm-size-body); line-height: var(--cm-line-height); }
+.cm-content > * { margin-top: 0; margin-bottom: 0; }
+.cm-content > * + * { margin-top: var(--cm-block-space); }
+.cm-content a { color: var(--cm-link); }
+.cm-content a:focus-visible { outline: 3px solid var(--cm-link); outline-offset: 2px; }
+.cm-content code { font-family: var(--cm-font-mono); font-size: 0.9em; }
+.cm-heading { font-family: var(--cm-font-heading); color: var(--cm-heading); line-height: 1.25; }
+h1.cm-heading { font-size: var(--cm-size-h1); }
+h2.cm-heading { font-size: var(--cm-size-h2); }
+h3.cm-heading { font-size: var(--cm-size-h3); }
+.cm-paragraph { overflow-wrap: break-word; }
+.cm-list { padding-left: 1.5em; }
+.cm-list li + li { margin-top: 0.25em; }
+.cm-quote { margin-left: 0; margin-right: 0; padding-left: 1em; border-left: 4px solid var(--cm-accent); }
+.cm-quote p { margin: 0; }
+.cm-quote cite { display: block; margin-top: 0.5em; font-size: var(--cm-size-small); font-style: normal; color: var(--cm-muted); }
+.cm-callout { padding: 1rem 1.25rem; border: 1px solid var(--cm-rule); border-left: 4px solid var(--cm-accent); border-radius: var(--cm-radius); }
+.cm-callout p { margin: 0; }
+.cm-image, .cm-gallery { margin-left: 0; margin-right: 0; }
+.cm-image img, .cm-gallery img { display: block; max-width: 100%; height: auto; border-radius: var(--cm-radius); }
+.cm-gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.75rem; }
+.cm-gallery figcaption { grid-column: 1 / -1; }
+.cm-image figcaption, .cm-gallery figcaption { margin-top: 0.5em; font-size: var(--cm-size-small); color: var(--cm-muted); }
+.cm-video, .cm-audio, .cm-embed { margin-left: 0; margin-right: 0; padding: 1.5rem; border: 1px dashed var(--cm-rule);
+  border-radius: var(--cm-radius); text-align: center; font-size: var(--cm-size-small); color: var(--cm-muted); }
+.cm-video p, .cm-audio p, .cm-embed p { margin: 0; }
+.cm-button { display: inline-block; padding: 0.6em 1.2em; border-radius: var(--cm-radius);
+  background: var(--cm-accent); color: var(--cm-on-accent); text-decoration: none; }
+.cm-content a.cm-button { color: var(--cm-on-accent); text-decoration: none; }
+.cm-divider { border: 0; border-top: 1px solid var(--cm-rule); }
+.cm-code { padding: 1rem; overflow-x: auto; border-radius: var(--cm-radius); background: var(--cm-code-background);
+  font-family: var(--cm-font-mono); line-height: 1.5; }
+.cm-code code { font-size: inherit; }
+
+/* From the site's own article styles. */
+.cm-heading { font-weight: 700; }
+.cm-content a:not(.cm-button) { text-decoration-line: underline; }
+.cm-list { padding-left: 28px; }
+.cm-quote { border-left: 4px solid #e76f51; padding: 4px 0px 4px 20px; font-style: italic; color: #3d3d3d; }
+.cm-callout { background-color: #fff3cd; border-left: 4px solid #e9c46a; padding: 16px 20px 16px 20px; border-radius: 6px; }
+.cm-content a.cm-button, .cm-button { padding: 12px 22px 12px 22px; border-radius: 999px; font-weight: 700; }
+.cm-code { padding: 16px 16px 16px 16px; border-radius: 6px; font-size: 15px; }
+
+/* Sample page only, not part of the template. */
+body { margin: 0; padding: 2rem 0; background: var(--cm-background); }
+.cm-sample-notes { max-width: var(--cm-content-width); margin: 0 auto 2rem; padding: 0.75rem 1rem;
+  border: 1px dashed var(--cm-rule); font: 0.875rem/1.5 system-ui, sans-serif; color: var(--cm-text); }
+.cm-sample-notes p { margin: 0.25rem 0; }
+</style>
+</head>
+<body>
+<div class="cm-sample-notes" role="note"><p><strong>About this preview</strong></p><p>Fira Code is not loaded in this preview; the text is shown in Menlo, monospace.</p></div>
+<div class="cm-content">
+<h1 class="cm-heading">A sample post in this site's look</h1>
+<p class="cm-paragraph">This page shows one of every component the composer can place. The paragraph text uses the body font and colour, with <a href="#links">a link like this one</a>, some <strong>bold text</strong>, some <em>emphasis</em> and a bit of <code>inline code</code>.</p>
+<h2 class="cm-heading">A second-level heading</h2>
+<p class="cm-paragraph">A second paragraph sets the rhythm between blocks, so the spacing between this one and the heading above it is the site's own block spacing.</p>
+<h3 class="cm-heading">A third-level heading</h3>
+<ul class="cm-list">
+  <li>An unordered list item</li>
+  <li>Another item, with <a href="#links">a link</a></li>
+</ul>
+<ol class="cm-list">
+  <li>A numbered list item</li>
+  <li>A second numbered item</li>
+</ol>
+<blockquote class="cm-quote">
+  <p>A quotation sits apart from the body text, the way the site sets it.</p>
+  <cite>Someone worth quoting</cite>
+</blockquote>
+<div class="cm-callout" role="note">
+  <p><strong>Note:</strong> a callout draws attention to one point without leaving the flow of the post.</p>
+</div>
+<figure class="cm-image">
+  <img src="data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 1200 675'%3E%3Crect width='1200' height='675' fill='%23c9d6cf'/%3E%3Ccircle cx='900' cy='200' r='90' fill='%23f2e3b3'/%3E%3Cpath d='M0 520 L300 340 L560 500 L820 300 L1200 560 V675 H0Z' fill='%23869b8f'/%3E%3C/svg%3E" alt="A sample landscape: hills under a pale sun" width="1200" height="675">
+  <figcaption>An image caption, in the site's caption style.</figcaption>
+</figure>
+<figure class="cm-gallery">
+  <img src="data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 400 300'%3E%3Crect width='400' height='300' fill='%23d8c7b8'/%3E%3C/svg%3E" alt="Gallery image one: a warm tan square" width="400" height="300">
+  <img src="data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 400 300'%3E%3Crect width='400' height='300' fill='%23b8c9d8'/%3E%3C/svg%3E" alt="Gallery image two: a cool blue square" width="400" height="300">
+  <img src="data:image/svg+xml,%3Csvg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 400 300'%3E%3Crect width='400' height='300' fill='%23c8d8b8'/%3E%3C/svg%3E" alt="Gallery image three: a soft green square" width="400" height="300">
+  <figcaption>A gallery caption.</figcaption>
+</figure>
+<figure class="cm-video" role="img" aria-label="Video placeholder: a YouTube video">
+  <p>Video: youtube.com/watch?v=example (plays on the published post)</p>
+</figure>
+<figure class="cm-audio" role="img" aria-label="Audio placeholder: an episode">
+  <p>Audio: episode-12.mp3 (plays on the published post)</p>
+</figure>
+<figure class="cm-embed" role="img" aria-label="Embed placeholder: an Instagram post">
+  <p>Instagram post: instagram.com/p/example (shown on the published post)</p>
+</figure>
+<p><a class="cm-button" href="#links">A call-to-action button</a></p>
+<hr class="cm-divider">
+<pre class="cm-code"><code>const post = await compose("in the site's own look");
+console.log(post.blocks.length);</code></pre>
+</div>
+</body>
+</html>
