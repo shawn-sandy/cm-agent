@@ -1,0 +1,38 @@
+{
+  "source": { "kind": "stylesheets", "ref": "tests/fixtures/templates/sources/astro/global.css" },
+  "tokens": {
+    "text": "#1f2933",
+    "background": "#ffffff",
+    "link": "#1d4ed8",
+    "accent": "#c2410c",
+    "rule": "#e4e7eb",
+    "font-body": "'Lora', Georgia, serif",
+    "font-heading": "'Inter', system-ui, sans-serif",
+    "size-body": "1.125rem",
+    "size-h1": "2.25rem",
+    "size-h2": "1.625rem",
+    "size-h3": "1.3125rem",
+    "line-height": "1.65",
+    "content-width": "65ch",
+    "block-space": "1.5rem",
+    "muted": "#52606d",
+    "on-accent": "#ffffff",
+    "font-mono": "'JetBrains Mono', ui-monospace, monospace",
+    "code-background": "#f5f7fa",
+    "size-small": "0.875rem",
+    "radius": "6px"
+  },
+  "components": {
+    "heading": { "font-weight": "700", "letter-spacing": "-0.01em" },
+    "link": { "text-decoration-thickness": "1px" },
+    "quote": { "border-left": "3px solid #c2410c", "padding-left": "1.25rem", "font-style": "italic" },
+    "code": { "padding": "1rem 1.25rem" },
+    "button": { "padding": "0.625rem 1.25rem", "border-radius": "999px", "font-weight": "600" }
+  },
+  "fonts": [
+    { "family": "Lora", "href": "https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,700;1,400&family=Inter:wght@600;700&display=swap" },
+    { "family": "Inter", "href": "https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,700;1,400&family=Inter:wght@600;700&display=swap" },
+    { "family": "JetBrains Mono" }
+  ],
+  "unstyled": ["list", "callout"]
+}

@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "created": "2026-12-20",
+  "source": {
+    "kind": "design-system",
+    "ref": "tests/fixtures/templates/sources/design-system/tokens.json"
+  },
+  "owner": "own",
+  "contentWidth": "44rem",
+  "fonts": [
+    {
+      "family": "Source Serif 4",
+      "source": "google",
+      "href": "https://fonts.googleapis.com/css2?family=Source+Serif+4&display=swap",
+      "fallback": "Georgia, serif"
+    },
+    {
+      "family": "Harbor Grotesk",
+      "source": "other",
+      "fallback": "system-ui, sans-serif"
+    },
+    {
+      "family": "ui-monospace",
+      "source": "system",
+      "fallback": "Menlo, monospace"
+    }
+  ],
+  "unstyled": [],
+  "defaulted": []
+}

@@ -48,6 +48,45 @@ Plugin versions and the marketplace catalog version move together — see
   such as `0.2.0 -> 0.1.0` as a successful bump, and the bump command accepted
   an explicit target below the current version.
 
+## [0.6.0] — 2026-12-20
+
+### Added
+
+- `building-site-templates` skill: builds a `cms-template/` folder, once per
+  site, that styles the composer's preview like the site's content area
+  (colours, type, spacing, links, quotes, image treatment) and never its
+  header, navigation or footer. Sources, in order of fidelity: a claude.ai
+  Design System artifact, the site's own stylesheets or `theme.json`, the
+  `styles` block of `cms-sync.json`, or a live post read in a browser with a
+  bundled computed-style script.
+- Three zero-dependency scripts, each with a `--self-test` that CI runs:
+  `build-template.mjs` (extracted styles or a token map to `cms-template/`),
+  `validate-template.mjs` (rejects missing files or tokens, page chrome and
+  remote URLs other than the allowed font hosts; warns on uncovered
+  components and on body text under 4.5:1) and `render-sample.mjs` (one
+  self-contained sample page with every composer component).
+- Fixtures under `tests/fixtures/templates/`: a website post with page
+  chrome, an Astro stylesheet, a Design System `tokens.json`, the templates
+  built from each, and a walkthrough script for the skill.
+
+### Changed
+
+- The approved, not-yet-built composer blueprint
+  (`docs/devrelay/2026-12-20-visual-content-composer-blueprint.md`) is
+  amended: media stays local until publish, working CDN links are kept and
+  never uploaded, the Claude artifact preview uses low-res copies that are
+  never published, components carry per-target support with compose-time
+  warnings, and the preview takes `--template <dir>`.
+
+### Verification and limitations
+
+- The website extraction script, the rendered sample's computed styles and
+  its network requests were checked in a browser against the fixture page.
+  Inside a claude.ai artifact the sample was checked by eye only, because
+  claude.ai pages cannot be scripted.
+- The skill walkthrough was run in the building session, not from a fresh
+  install of the plugin.
+
 ## [0.5.0] — 2026-12-20
 
 ### Added

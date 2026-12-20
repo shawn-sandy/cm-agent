@@ -1,0 +1,362 @@
+#!/usr/bin/env node
+// Validates a cms-template/ folder. No dependencies — runs on any Node 18+.
+//
+// Usage:
+//   node validate-template.mjs [path/to/cms-template]   default: ./cms-template
+//   node validate-template.mjs --self-test              check the validator itself
+//
+// Exit 0 = valid (warnings allowed). Exit 1 = errors, listed on stderr.
+
+import { readFileSync, existsSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { dirname, join } from 'node:path';
+
+export const FILES = ['tokens.css', 'components.css', 'shell.html', 'template.json'];
+
+// One class per composer component, plus the container. See references/template-format.md.
+export const CONTRACT = [
+  'cm-content', 'cm-heading', 'cm-paragraph', 'cm-list', 'cm-quote', 'cm-callout',
+  'cm-image', 'cm-gallery', 'cm-video', 'cm-audio', 'cm-embed', 'cm-button',
+  'cm-divider', 'cm-code',
+];
+
+export const REQUIRED_TOKENS = [
+  'text', 'background', 'link', 'accent', 'rule', 'font-body', 'font-heading',
+  'size-body', 'size-h1', 'size-h2', 'size-h3', 'line-height', 'content-width',
+  'block-space',
+];
+
+const CHROME = ['header', 'nav', 'footer', 'aside'];
+
+// Hosts a Claude artifact may load fonts from. Anything else must be inlined or local.
+const FONT_HOSTS = [
+  { host: 'fonts.googleapis.com' },
+  { host: 'fonts.gstatic.com' },
+  { host: 'cdnjs.cloudflare.com' },
+  { host: 'cdn.jsdelivr.net', path: '/npm/' },
+  { host: 'unpkg.com' },
+];
+
+/** True when a URL needs no network (local or data:) or is on an allowed font host. */
+export function isAllowedUrl(raw) {
+  const url = raw.trim().replace(/^['"]|['"]$/g, '');
+  if (url === '' || url.startsWith('#') || url.startsWith('data:')) return true;
+  if (url.startsWith('//')) return isAllowedUrl(`https:${url}`);
+  if (/^[a-z][a-z0-9+.-]*:/i.test(url)) {
+    let u;
+    try { u = new URL(url); } catch { return false; }
+    if (u.protocol !== 'https:') return false;
+    return FONT_HOSTS.some((h) => u.hostname === h.host && (!h.path || u.pathname.startsWith(h.path)));
+  }
+  // Relative: must stay inside the template folder.
+  if (url.startsWith('/')) return false;
+  let depth = 0;
+  for (const part of url.split(/[?#]/)[0].split('/')) {
+    if (part === '..') depth -= 1; else if (part && part !== '.') depth += 1;
+    if (depth < 0) return false;
+  }
+  return true;
+}
+
+export const stripComments = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+/** Every selector prelude in a stylesheet, skipping at-rule preludes. */
+export function selectors(css) {
+  const out = [];
+  for (const m of stripComments(css).matchAll(/([^{}]+)\{/g)) {
+    const prelude = m[1].trim();
+    if (prelude && !prelude.startsWith('@')) out.push(prelude);
+  }
+  return out;
+}
+
+/** Custom properties declared anywhere in a stylesheet: { name: value }. */
+export function customProperties(css) {
+  const props = {};
+  for (const m of stripComments(css).matchAll(/--cm-([a-z0-9-]+)\s*:\s*([^;{}]+)/gi)) {
+    props[m[1].toLowerCase()] = m[2].trim();
+  }
+  return props;
+}
+
+function urlsIn(text, isHtml) {
+  const urls = [];
+  for (const m of text.matchAll(/url\(\s*([^)]*)\)/gi)) urls.push(m[1]);
+  for (const m of text.matchAll(/@import\s+["']([^"']+)["']/gi)) urls.push(m[1]);
+  if (isHtml) {
+    for (const m of text.matchAll(/\s(?:src|href|srcset|poster|data)\s*=\s*["']([^"']*)["']/gi)) {
+      urls.push(...m[1].split(',').map((s) => s.trim().split(/\s+/)[0]));
+    }
+  }
+  return urls.filter((u) => u !== undefined).map((u) => u.trim().replace(/^['"]|['"]$/g, ''));
+}
+
+/** Parses #rgb, #rrggbb, rgb() and rgba(). Returns [r, g, b] in 0-255, or null. */
+export function parseColor(value) {
+  if (!value) return null;
+  const v = value.trim().toLowerCase();
+  let m = v.match(/^#([0-9a-f]{3})$/);
+  if (m) return m[1].split('').map((c) => parseInt(c + c, 16));
+  m = v.match(/^#([0-9a-f]{6})([0-9a-f]{2})?$/);
+  if (m) return [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16));
+  m = v.match(/^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/);
+  if (m) return [m[1], m[2], m[3]].map(Number);
+  if (v === 'white') return [255, 255, 255];
+  if (v === 'black') return [0, 0, 0];
+  return null;
+}
+
+// WCAG 2.x relative luminance and contrast ratio.
+function luminance([r, g, b]) {
+  const lin = (c) => {
+    const s = c / 255;
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+export function contrast(a, b) {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/**
+ * @param {Record<string, string|undefined>} files  file name -> contents (undefined = missing)
+ * @returns {{errors: string[], warnings: string[], contrast: number|null}}
+ */
+export function validateTemplate(files) {
+  const errors = [];
+  const warnings = [];
+
+  for (const f of FILES) {
+    if (typeof files[f] !== 'string') errors.push(`${f}: missing (rule: required-file)`);
+  }
+
+  const tokens = files['tokens.css'] ?? '';
+  const components = files['components.css'] ?? '';
+  const shell = files['shell.html'] ?? '';
+
+  // --- template.json ---
+  let meta = null;
+  if (typeof files['template.json'] === 'string') {
+    try {
+      meta = JSON.parse(files['template.json']);
+      if (meta === null || typeof meta !== 'object' || Array.isArray(meta)) {
+        errors.push('template.json: must be a JSON object (rule: template-json)');
+        meta = null;
+      }
+    } catch (err) {
+      errors.push(`template.json: not valid JSON, ${err.message} (rule: template-json)`);
+    }
+  }
+
+  // --- tokens ---
+  const props = customProperties(tokens);
+  if (typeof files['tokens.css'] === 'string') {
+    for (const t of REQUIRED_TOKENS) {
+      if (!props[t]) errors.push(`tokens.css: required token --cm-${t} is not defined (rule: required-token)`);
+    }
+  }
+
+  // --- page chrome ---
+  if (typeof files['shell.html'] === 'string') {
+    for (const tag of CHROME) {
+      if (new RegExp(`<${tag}[\\s>/]`, 'i').test(shell)) {
+        errors.push(`shell.html: page chrome <${tag}> is not allowed; the shell is a bare content container (rule: no-chrome)`);
+      }
+    }
+    if (!/class\s*=\s*["'][^"']*\bcm-content\b/.test(shell)) {
+      errors.push('shell.html: no element with class "cm-content" (rule: shell-container)');
+    }
+    if (!shell.includes('<!-- cm:blocks -->')) {
+      errors.push('shell.html: missing the <!-- cm:blocks --> placeholder (rule: shell-container)');
+    }
+  }
+  const chromeSel = new RegExp(`(^|[\\s>+~,(])(${CHROME.join('|')})(?![\\w-])`, 'i');
+  for (const [name, css] of [['tokens.css', tokens], ['components.css', components]]) {
+    for (const sel of selectors(css)) {
+      const m = sel.match(chromeSel);
+      if (m) errors.push(`${name}: rule "${sel}" styles page chrome <${m[2]}> (rule: no-chrome)`);
+    }
+  }
+
+  // --- network ---
+  const sources = [
+    ['tokens.css', tokens, false],
+    ['components.css', components, false],
+    ['shell.html', shell, true],
+  ];
+  for (const [name, text, isHtml] of sources) {
+    for (const u of urlsIn(text, isHtml)) {
+      if (!isAllowedUrl(u)) {
+        errors.push(`${name}: "${u}" is outside the template folder and not an allowed font host (rule: no-remote-url)`);
+      }
+    }
+  }
+  for (const [i, font] of (Array.isArray(meta?.fonts) ? meta.fonts : []).entries()) {
+    if (font && typeof font.href === 'string' && !isAllowedUrl(font.href)) {
+      errors.push(`template.json: fonts[${i}].href "${font.href}" is not an allowed font host (rule: no-remote-url)`);
+    }
+  }
+
+  // --- warnings ---
+  const allSelectors = selectors(components).join(' ');
+  for (const cls of CONTRACT) {
+    if (!new RegExp(`\\.${cls}(?![\\w-])`).test(allSelectors)) {
+      warnings.push(`components.css: no rule for .${cls}; that component falls back to neutral values (rule: contract-coverage)`);
+    }
+  }
+
+  let ratio = null;
+  const fg = parseColor(props.text);
+  const bg = parseColor(props.background);
+  if (props.text && props.background) {
+    if (fg && bg) {
+      ratio = Math.round(contrast(fg, bg) * 100) / 100;
+      if (ratio < 4.5) {
+        warnings.push(`tokens.css: body text ${props.text} on ${props.background} measures ${ratio.toFixed(2)}:1, under 4.5:1 (rule: contrast)`);
+      }
+    } else {
+      warnings.push(`tokens.css: could not measure contrast of ${props.text} on ${props.background}; use hex or rgb() (rule: contrast)`);
+    }
+  }
+
+  return { errors, warnings, contrast: ratio };
+}
+
+export function readTemplate(dir) {
+  const files = {};
+  for (const f of FILES) {
+    const p = join(dir, f);
+    files[f] = existsSync(p) ? readFileSync(p, 'utf8') : undefined;
+  }
+  return files;
+}
+
+export function report(label, { errors, warnings, contrast: ratio }) {
+  for (const e of errors) console.error(`ERROR ${e}`);
+  for (const w of warnings) console.error(`WARN  ${w}`);
+  if (ratio !== null) console.log(`INFO  body text contrast ${ratio.toFixed(2)}:1`);
+  if (errors.length) {
+    console.error(`\n${label}: ${errors.length} error(s), ${warnings.length} warning(s).`);
+    return 1;
+  }
+  console.log(`OK    ${label} is valid${warnings.length ? ` (${warnings.length} warning(s))` : ''}.`);
+  return 0;
+}
+
+// --- self-test -----------------------------------------------------------------
+
+export function validTemplateFiles() {
+  return {
+    'tokens.css': `:root {
+  --cm-text: #767676; --cm-background: #ffffff; --cm-link: #0b6e4f;
+  --cm-accent: #0b6e4f; --cm-rule: #dddddd;
+  --cm-font-body: Georgia, serif; --cm-font-heading: "Inter", system-ui, sans-serif;
+  --cm-size-body: 1.125rem; --cm-size-h1: 2.5rem; --cm-size-h2: 1.75rem; --cm-size-h3: 1.375rem;
+  --cm-line-height: 1.6; --cm-content-width: 42rem; --cm-block-space: 1.5rem;
+}
+`,
+    'components.css': `${CONTRACT.map((c) => `.${c} { margin: 0; }`).join('\n')}
+.cm-image img { max-width: 100%; background: url("media/placeholder.png"); }
+`,
+    'shell.html': '<div class="cm-content">\n<!-- cm:blocks -->\n</div>\n',
+    'template.json': JSON.stringify({
+      version: 1,
+      fonts: [{ family: 'Inter', source: 'google', href: 'https://fonts.googleapis.com/css2?family=Inter&display=swap', fallback: 'system-ui, sans-serif' }],
+    }),
+  };
+}
+
+function selfTest() {
+  const failures = [];
+  const check = (label, files, expectError, expectWarning) => {
+    const { errors, warnings } = validateTemplate(files);
+    if (expectError === null && errors.length) {
+      failures.push(`${label}: expected valid, got: ${errors.join(' | ')}`);
+    } else if (expectError && !errors.some((e) => e.includes(expectError))) {
+      failures.push(`${label}: expected an error containing "${expectError}", got: ${errors.join(' | ') || 'none'}`);
+    }
+    if (expectWarning === null && warnings.length) {
+      failures.push(`${label}: expected no warnings, got: ${warnings.join(' | ')}`);
+    } else if (expectWarning && !warnings.some((w) => w.includes(expectWarning))) {
+      failures.push(`${label}: expected a warning containing "${expectWarning}", got: ${warnings.join(' | ') || 'none'}`);
+    }
+    return { errors, warnings };
+  };
+  const clone = () => validTemplateFiles();
+
+  // 1. valid, and the measured case: #767676 on #ffffff is 4.54:1 and passes.
+  check('valid template', clone(), null, null);
+  const measured = validateTemplate(clone()).contrast;
+  if (measured !== 4.54) failures.push(`contrast #767676 on #ffffff: expected 4.54, got ${measured}`);
+
+  let f = clone(); delete f['components.css'];
+  check('missing file', f, 'components.css: missing');
+
+  f = clone(); f['tokens.css'] = f['tokens.css'].replace('--cm-link: #0b6e4f;', '');
+  check('missing token', f, 'tokens.css: required token --cm-link');
+
+  f = clone(); f['shell.html'] = '<nav>Home</nav><div class="cm-content"><!-- cm:blocks --></div>';
+  check('chrome in shell', f, 'shell.html: page chrome <nav>');
+
+  f = clone(); f['components.css'] += '\nbody > footer a { color: red; }\n';
+  check('chrome rule in components.css', f, 'components.css: rule "body > footer a" styles page chrome <footer>');
+
+  f = clone(); f['components.css'] += '\n.cm-quote { background: url(https://example.com/bg.png); }\n';
+  check('remote image in components.css', f, 'components.css: "https://example.com/bg.png" is outside');
+
+  f = clone(); f['shell.html'] = '<div class="cm-content"><img src="//cdn.example.com/logo.png"><!-- cm:blocks --></div>';
+  check('remote src in shell', f, 'shell.html: "//cdn.example.com/logo.png" is outside');
+
+  f = clone(); f['components.css'] += '\n.cm-code { background: url("../../secrets/x.png"); }\n';
+  check('path escaping the folder', f, 'components.css: "../../secrets/x.png" is outside');
+
+  f = clone(); f['template.json'] = '{ "version": 1,';
+  check('broken template.json', f, 'template.json: not valid JSON');
+
+  f = clone(); f['shell.html'] = '<div class="cm-content"></div>';
+  check('shell without placeholder', f, 'cm:blocks');
+
+  // Allowed font hosts pass; a non-font CDN does not.
+  f = clone(); f['tokens.css'] = `@import url("https://fonts.googleapis.com/css2?family=Lora");\n@font-face { font-family: X; src: url(https://cdn.jsdelivr.net/npm/x/x.woff2); }\n${f['tokens.css']}`;
+  check('allowed font hosts', f, null, null);
+  f = clone(); f['tokens.css'] += '\n@font-face { font-family: Y; src: url(https://cdn.jsdelivr.net/gh/x/y.woff2); }\n';
+  check('jsdelivr outside /npm/', f, 'is outside the template folder');
+
+  // Warnings: low contrast and an uncovered contract class.
+  f = clone(); f['tokens.css'] = f['tokens.css'].replace('#767676', '#777777');
+  check('low contrast warns, does not reject', f, null, 'measures 4.48:1, under 4.5:1');
+  f = clone(); f['components.css'] = f['components.css'].replace('.cm-gallery { margin: 0; }', '');
+  check('uncovered class warns', f, null, 'no rule for .cm-gallery');
+
+  // The bundled sample page marks up every contract class.
+  const here = dirname(fileURLToPath(import.meta.url));
+  const sample = readFileSync(join(here, '..', 'assets', 'sample.html'), 'utf8');
+  for (const cls of CONTRACT) {
+    if (!new RegExp(`class\\s*=\\s*["'][^"']*\\b${cls}\\b`).test(sample)) {
+      failures.push(`assets/sample.html: no element with class "${cls}"`);
+    }
+  }
+
+  if (failures.length) {
+    for (const x of failures) console.error(`FAIL  ${x}`);
+    console.error(`\n${failures.length} self-test failure(s).`);
+    return 1;
+  }
+  console.log('OK    self-test passed (15 cases, plus the sample contract check).');
+  return 0;
+}
+
+// --- entry point ---------------------------------------------------------------
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const arg = process.argv[2];
+  if (arg === '--self-test') process.exit(selfTest());
+  const dir = arg ?? 'cms-template';
+  if (!existsSync(dir)) {
+    console.error(`ERROR No template at ${dir}. Run the building-site-templates skill to create one.`);
+    process.exit(1);
+  }
+  process.exit(report(dir, validateTemplate(readTemplate(dir))));
+}
