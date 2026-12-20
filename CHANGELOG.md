@@ -48,6 +48,22 @@ Plugin versions and the marketplace catalog version move together — see
   such as `0.2.0 -> 0.1.0` as a successful bump, and the bump command accepted
   an explicit target below the current version.
 
+## [0.6.1] — 2026-12-20
+
+### Fixed
+
+- `building-site-templates`: the template validator's remote-URL check could
+  be bypassed. A font loaded through CSS such as `image-set('https:...')`
+  after a malformed `foourl(` got past the font-host allowlist, because the
+  check guessed at CSS with regular expressions. It now reads CSS with a
+  small dependency-free tokenizer that follows the CSS Syntax spec (comments
+  dropped, strings end at their quote or a newline, `url(` only as a whole
+  word), and checks every URL in a `url()` or quoted string against the
+  allowlist. Carriage returns and form feeds count as newlines, as they do in
+  CSS, so they cannot pair quotes differently from a browser. The validator
+  self-test now has 36 cases. These fixes were pushed to the branch of #10
+  after that PR merged, so they missed the merge.
+
 ## [0.6.0] — 2026-12-20
 
 ### Added
