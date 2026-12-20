@@ -68,29 +68,85 @@ export function isAllowedFontHref(raw) {
     && FONT_HOSTS.some((h) => u.hostname === h.host && (!h.path || u.pathname.startsWith(h.path)));
 }
 
-// Absolute or protocol-relative URLs written anywhere, wrapped in url() or not (image-set, @import).
-// data: URIs are blanked first, since base64 may contain "//".
-// Comments and strings are read left to right as CSS reads them (a string ends at its
-// quote or a newline; a comment is dropped), so a quote inside a comment or another
-// string cannot hide the next. A string
-// that opens with a scheme counts, slashes or not: "https:host/x" loads from host
-// when the page's own scheme differs. data: strings and tokens are skipped whole.
+// A small CSS tokenizer (CSS Syntax 3, only what URL loading depends on): comments are
+// dropped, a string ends at its quote or before a newline, and url( opens a URL token
+// only as a whole identifier. Whitespace, a quote or ( inside an unquoted url() makes
+// it a bad URL, which a browser never loads and which runs to the next ). Reading the
+// text exactly as a browser does is what stops a quote or comment from hiding a URL.
+export function cssTokens(text) {
+  const out = [];
+  let other = '';
+  const flush = () => { if (other) out.push({ kind: 'other', value: other }); other = ''; };
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === '/' && text[i + 1] === '*') {
+      const close = text.indexOf('*/', i + 2);
+      i = close === -1 ? text.length : close + 2;
+      other += ' ';
+    } else if (ch === '"' || ch === "'") {
+      flush();
+      let j = i + 1;
+      let value = '';
+      while (j < text.length && text[j] !== ch && text[j] !== '\n') {
+        if (text[j] === '\\') j += 1;
+        value += text[j] ?? '';
+        j += 1;
+      }
+      out.push({ kind: 'string', value });
+      i = text[j] === ch ? j + 1 : j;
+    } else if (/[\w-]/.test(ch) || ch > '\x7f') {
+      let j = i;
+      while (j < text.length && (/[\w-]/.test(text[j]) || text[j] > '\x7f')) j += 1;
+      const ident = text.slice(i, j);
+      if (ident.toLowerCase() === 'url' && text[j] === '(') {
+        let k = j + 1;
+        while (/\s/.test(text[k] ?? '')) k += 1;
+        if (text[k] !== '"' && text[k] !== "'") {
+          flush();
+          let value = '';
+          let bad = false;
+          while (k < text.length && text[k] !== ')') {
+            if (/\s/.test(text[k])) {
+              while (/\s/.test(text[k] ?? '')) k += 1;
+              if (k < text.length && text[k] !== ')') bad = true;
+              continue;
+            }
+            if ('"\'('.includes(text[k])) bad = true;
+            if (text[k] === '\\') k += 1;
+            value += text[k] ?? '';
+            k += 1;
+          }
+          if (!bad) out.push({ kind: 'url', value });
+          i = k + 1;
+          continue;
+        }
+      }
+      other += ident;
+      i = j;
+    } else {
+      other += ch;
+      i += 1;
+    }
+  }
+  flush();
+  return out;
+}
+
+// Absolute or protocol-relative URLs a browser would read from CSS: every url() and
+// string. A string that opens with a scheme counts, slashes or not: "https:host/x"
+// loads from host when the page's own scheme differs. data: URLs are skipped.
 // schemeStrings: false skips that string check, for HTML whose attribute values
 // (meta names) look like schemes; its CSS has already passed with it on.
 export function absoluteUrls(text, { schemeStrings = true } = {}) {
   const found = [];
-  // An unquoted url(...) is one token: CSS reads no comment or string inside it.
-  for (const [tok] of text.matchAll(/url\(\s*[^"'\s)][^)]*\)?|\/\*[\s\S]*?\*\/|"[^"\n]*"|'[^'\n]*'|(?:(?!url\()[^"'/]|\/(?!\*))+|["'/]|url\(/gi)) {
-    if (tok.startsWith('/*')) continue;
-    const quoted = tok.length > 1 && (tok[0] === '"' || tok[0] === "'");
-    let body = quoted ? tok.slice(1, -1).trim() : tok;
-    if (quoted) {
-      if (/^data:/i.test(body)) continue;
-      if (schemeStrings && /^[a-z][a-z0-9+.-]*:\S/i.test(body)) { found.push(body); continue; }
-    } else {
-      body = body.replace(/data:[^)\s]*/gi, 'data:');
-    }
-    for (const m of body.matchAll(/(?:\b[a-z][a-z0-9+.-]*:)?\/\/[^\s"'()<>;,]+/gi)) found.push(m[0]);
+  const slashes = (s) => s.matchAll(/(?:\b[a-z][a-z0-9+.-]*:)?\/\/[^\s"'()<>;,]+/gi);
+  for (const { kind, value } of cssTokens(text)) {
+    const body = value.trim();
+    if (kind !== 'other' && /^data:/i.test(body)) continue;
+    if (kind === 'url' && /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(body)) { found.push(body); continue; }
+    if (kind === 'string' && schemeStrings && /^[a-z][a-z0-9+.-]*:\S/i.test(body)) { found.push(body); continue; }
+    for (const m of slashes(kind === 'other' ? body.replace(/data:[^)\s]*/gi, 'data:') : body)) found.push(m[0]);
   }
   return found;
 }
@@ -383,6 +439,8 @@ function selfTest() {
   check('quote inside a comment', f, 'components.css: "https:evil.example/z.png" is outside');
   f = clone(); f['components.css'] += "\n.cm-quote { background: url(a/*); background-image: image-set('https:evil.example/u.png' 1x); /* */ }\n";
   check('comment opener inside url()', f, 'components.css: "https:evil.example/u.png" is outside');
+  f = clone(); f['components.css'] += "\n.cm-quote { --x: foourl(a 'x) \"y'; background-image: image-set(\"https:evil.example/t.png\" 1x); }\n";
+  check('url only as a whole identifier', f, 'components.css: "https:evil.example/t.png" is outside');
   f = clone(); f['tokens.css'] += '\n@font-face { font-family: Z; src: url(data:font/woff2;base64,AAAA//8AAA==); }\n';
   check('data: font with // in base64 is fine', f, null, null);
   f = clone(); f['template.json'] = JSON.stringify({ version: 1, fonts: [{ family: 'X', href: 'data:text/css,fonts.googleapis.com{}' }] });
@@ -424,7 +482,7 @@ function selfTest() {
     console.error(`\n${failures.length} self-test failure(s).`);
     return 1;
   }
-  console.log('OK    self-test passed (34 cases, plus the sample contract check).');
+  console.log('OK    self-test passed (35 cases, plus the sample contract check).');
   return 0;
 }
 
