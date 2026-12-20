@@ -40,6 +40,8 @@ if ! { [ -f "$env_file" ] && [ -n "$(dc ps -q wordpress 2>/dev/null)" ]; }; then
 fi
 
 if [ -f .gitignore ] || [ -d .git ]; then
+  # A last line with no newline would swallow the first entry appended.
+  if [ -s .gitignore ] && [ -n "$(tail -c 1 .gitignore)" ]; then echo >> .gitignore; fi
   for entry in .env.local .cm-agent/; do
     grep -qxF "$entry" .gitignore 2>/dev/null || echo "$entry" >> .gitignore
   done
@@ -59,10 +61,14 @@ dc up -d --wait
 # shellcheck disable=SC2016 # expanded inside the container, on purpose
 dc run --rm -T cli sh -c '
   set -e
-  wp core is-installed 2>/dev/null || wp core install --url="$0" \
-    --title="cm-agent local" --admin_user=admin \
-    --admin_password="$WP_ADMIN_PASSWORD" \
-    --admin_email=admin@example.com --skip-email
+  # Install with a placeholder, then set the real password from the
+  # environment: wp-cli would otherwise need it in argv or echo it back.
+  wp core is-installed 2>/dev/null || {
+    wp core install --url="$0" --title="cm-agent local" --admin_user=admin \
+      --admin_password=replaced-on-the-next-line \
+      --admin_email=admin@example.com --skip-email
+    wp eval "wp_set_password(getenv(\"WP_ADMIN_PASSWORD\"), 1);"
+  }
   wp rewrite structure "/%postname%/" --quiet
 ' "$url"
 

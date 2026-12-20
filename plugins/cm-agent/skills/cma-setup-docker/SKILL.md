@@ -161,6 +161,8 @@ docker ps -a --filter label=com.docker.compose.project=cm-agent-wordpress -q
 docker volume ls --filter label=com.docker.compose.project=cm-agent-wordpress -q
 ```
 
+Use `cm-agent-strapi` in both filters for Strapi.
+
 Teardown leaves three things on disk, and each needs its own yes to remove:
 the keys in `.env.local`, the `cms-publish.json` that points at the removed
 site, and for Strapi the `.cm-agent/strapi/` project folder and the image

@@ -54,6 +54,8 @@ fi
 
 # 2. Ignore the secrets file and the project folder in git.
 if [ -f .gitignore ] || [ -d .git ]; then
+  # A last line with no newline would swallow the first entry appended.
+  if [ -s .gitignore ] && [ -n "$(tail -c 1 .gitignore)" ]; then echo >> .gitignore; fi
   for entry in .env.local .cm-agent/; do
     grep -qxF "$entry" .gitignore 2>/dev/null || printf '%s\n' "$entry" >> .gitignore
   done
@@ -84,7 +86,8 @@ done
 
 # 4. Build the image from Strapi's documented Dockerfile.
 echo "Building $IMAGE..."
-docker build -q -t "$IMAGE" -f "$HERE/Dockerfile" "$PROJ" > /dev/null
+# BuildKit reads Dockerfile.dockerignore, which keeps .env out of the image.
+DOCKER_BUILDKIT=1 docker build -q -t "$IMAGE" -f "$HERE/Dockerfile" "$PROJ" > /dev/null
 
 # 5. Write .env.local, creating any missing admin secret.
 email="$(get_key STRAPI_ADMIN_EMAIL)"
@@ -122,7 +125,7 @@ fi
 jwt="$(printf '%s' "$body" | curl -sf -H 'Content-Type: application/json' \
   --data @- "$URL/admin/$path" | json_field token)"
 if [ -z "$jwt" ]; then
-  echo "Could not $path as the Strapi admin in $ENV_FILE." >&2
+  echo "Could not log in or register as the Strapi admin in $ENV_FILE." >&2
   exit 1
 fi
 

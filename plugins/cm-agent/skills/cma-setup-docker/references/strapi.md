@@ -94,6 +94,6 @@ survives `down -v`; delete it (and the image) only on the user's yes.
 |---------|-------|
 | `Port … is in use` | Another process holds it. Use another `STRAPI_PORT`. |
 | `up --wait` times out | The first start builds the admin panel; check `docker compose -p cm-agent-strapi logs strapi`. |
-| `Could not login as the Strapi admin` | `STRAPI_ADMIN_PASSWORD` no longer matches the database. Tear down with `down -v` and run again. |
+| `Could not log in or register as the Strapi admin` | `STRAPI_ADMIN_PASSWORD` no longer matches the database. Tear down with `down -v` and run again. |
 | `npm ci` fails in the build | `package-lock.json` is out of step with `package.json`; delete the lock and rerun. |
 | 401 with the token | `API_TOKEN_SALT` changed, or the volume was removed; rerun bootstrap for a new token. |

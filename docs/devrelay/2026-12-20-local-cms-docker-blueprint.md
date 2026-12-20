@@ -94,7 +94,7 @@ A person using cm-agent who wants to try publishing without a real site can ask 
 - [x] Asking for a local WordPress or Strapi brings up a healthy instance, bound to `127.0.0.1` only, from official images or Strapi's documented Dockerfile.
 - [x] The skill creates an API credential and writes it only to a git-ignored `.env.local`; nothing secret appears in chat, in `cms-publish.json` or in git.
 - [x] The `cms-publish.json` it hands off passes `validate-spec.mjs`, and a draft publish of the shared draft succeeds against both local CMSes.
-- [ ] Asking for Contentful explains the free test space, and asking for Drupal says it is not supported yet, instead of trying to run either.
+- [x] Asking for Contentful explains the free test space, and asking for Drupal says it is not supported yet, instead of trying to run either.
 - [x] Teardown, after a yes, leaves no containers or volumes for the project.
 - [x] Ship gates pass: `claude plugin validate . --strict`, `npx skills add ./ -l`, both script self-tests, and `node scripts/version.mjs --check-bumped origin/main` exit 0.
 

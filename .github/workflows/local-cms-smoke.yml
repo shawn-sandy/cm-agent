@@ -27,6 +27,8 @@ jobs:
       - name: Bring up and bootstrap
         run: |
           mkdir -p "$RUNNER_TEMP/site" && cd "$RUNNER_TEMP/site" && git init -q
+          # A .gitignore with no final newline must still end up ignoring the secrets.
+          printf node_modules > .gitignore
           bash "$SKILL/assets/wordpress/bootstrap.sh" > bootstrap.log 2>&1 ||
             { tail -n 40 bootstrap.log; exit 1; }
           tail -n 1 bootstrap.log
@@ -134,6 +136,8 @@ jobs:
       - name: Bring up and bootstrap
         run: |
           mkdir -p "$RUNNER_TEMP/site" && cd "$RUNNER_TEMP/site" && git init -q
+          # A .gitignore with no final newline must still end up ignoring the secrets.
+          printf node_modules > .gitignore
           bash "$SKILL/assets/strapi/bootstrap.sh" > bootstrap.log 2>&1 ||
             { tail -n 40 bootstrap.log; exit 1; }
           tail -n 1 bootstrap.log
