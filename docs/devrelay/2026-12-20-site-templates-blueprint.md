@@ -1,5 +1,5 @@
 ---
-status: in-progress
+status: completed
 type: feature
 created: 2026-12-20
 ---
