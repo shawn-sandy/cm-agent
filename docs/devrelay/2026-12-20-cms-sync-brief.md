@@ -23,6 +23,7 @@ the author never waits on, or depends on, the CMS until publish.
    ```json
    {
      "syncedAt": "2026-12-20",
+     "maxAgeDays": 30,
      "cms": "wordpress",
      "source": "https://example.com",
      "fingerprint": { "theme": "twentytwentyfive@1.2", "schemaHash": null },
@@ -38,16 +39,21 @@ the author never waits on, or depends on, the CMS until publish.
    content-area values (palette, font families and sizes, spacing, block
    element styles), never header, footer or navigation.
 3. What is read per target:
-   - **WordPress:** `/wp/v2/types?context=edit` (types and fields, as the
-     connector guide already does), `/wp/v2/block-types` (registered blocks,
+   - **WordPress:** `/wp/v2/types?context=edit` for the post types and their
+     `supports` and `taxonomies` flags. That endpoint lists types, not
+     fields: as in the connector guide, fields come from the core Posts
+     create arguments filtered by those flags, and a custom type's field list
+     is confirmed with the user before it is saved. Then `/wp/v2/block-types` (registered blocks,
      for the capability table), the active theme from `/wp/v2/themes?status=active`,
      and its `theme.json` via `/wp/v2/global-styles/themes/<stylesheet>` plus
      the user's saved global styles.
    - **Astro:** no network. The schema from `src/content.config.ts` (per
      `static-schemas.md`), MDX components the site exposes for the capability
      table, and content-area tokens from the site's own stylesheet or token
-     file. `schemaHash` is a hash of the schema file, so staleness here is
-     exact rather than date-based.
+     file. `schemaHash` is a hash of the schema file, so a schema change is
+     caught at once. A stylesheet or MDX component change does not alter the
+     hash, so saved styles and capabilities can stay stale until the
+     date-based check.
    - **Noted, not built now:** Strapi (`content-type-builder` endpoint),
      Drupal (JSON:API resource listing), Contentful (`content_types`,
      locales) and Hugo (archetypes). Each gets fields and capabilities from
@@ -57,7 +63,7 @@ the author never waits on, or depends on, the CMS until publish.
    user how to make the narrowest credential that can read these endpoints.
 5. Refresh and staleness: sync runs at setup, when the author asks, or when
    the composer finds the copy stale. At compose start the agent compares
-   `syncedAt` with today. Over 30 days, or a changed `schemaHash`, it says so
+   `syncedAt` with today. Older than `maxAgeDays` (default 30), or a changed `schemaHash`, it says so
    once and offers a refresh, then carries on with the saved copy if declined.
 
 **Constraints:**
@@ -66,8 +72,11 @@ the author never waits on, or depends on, the CMS until publish.
   PATCH or DELETE, ever, including "harmless" ones.
 - Never blocks the author. A failed or skipped sync leaves the old copy in
   place and says so.
-- Publish keeps its own final live check against the CMS. A stale copy may
-  make a preview wrong, but it can never make a publish wrong.
+- Publish keeps its own final live check against the CMS, covering content
+  types and fields. It does not compare theme styles or block capabilities,
+  so a stale copy can still send a block the site no longer supports. When
+  the copy is stale, publish says so and asks the author to refresh or review
+  it before going ahead.
 - Zero-dependency Node 18+ for any script; no secret in any written file.
 - Non-goals: per-post sync, background scheduling or cron, writing
   `cms-publish.json` (sync reports drift; `writing-publish-specs` fixes it),
@@ -83,7 +92,8 @@ the author never waits on, or depends on, the CMS until publish.
    list matches the one `detecting-cms` reports.
 3. A request log for the WordPress run shows only GET requests.
 4. With `syncedAt` set 31 days back, composing shows one staleness notice and
-   still renders the preview; at 29 days it shows none. Editing the Astro
+   still renders the preview; at 29 days it shows none. With `maxAgeDays: 7`, an 8-day-old copy shows
+   the notice. Editing the Astro
    schema file triggers the notice the same way.
 5. With the CMS unreachable, sync exits non-zero, leaves the previous file
    byte-for-byte unchanged, and composing still works.
