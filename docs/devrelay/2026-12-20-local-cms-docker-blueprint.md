@@ -13,6 +13,7 @@ A person using cm-agent who wants to try publishing without a real site can ask 
 ## Context
 
 - The four connector guides now exist, but trying one means having a CMS to point it at. Self-hosted CMSes can run in Docker, so one skill can give anyone a disposable target in minutes. It also gives the connector-tests plan one shared source for its live set-up.
+- This plan lives in `docs/devrelay/` because the blueprint skill's default records folder is named after the DevRelay plugin, not this repository. It is a naming default, not a link to the devrelay-agent repo.
 - Drupal is out of scope here: it is hard to connect to and gets its own plan later (developer's decision, 2026-12-20).
 - What exists upstream:
   - WordPress has Docker Official Images (`wordpress`, `wordpress:cli`), with Compose examples on Docker Hub.
